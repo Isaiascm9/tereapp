@@ -605,7 +605,7 @@ html.dark .client-action.btn-primary {color:var(--bg)}
 
 <section id="tab-dashboard" class="space-y-6">
   <p id="user-greeting" class="text-base font-medium t-secondary" style="margin:0 0 2px;"></p>
-  <p class="text-sm t-muted" style="margin:0 0 1rem;">Aquí tienes tu actividad</p>
+  <p id="dashboard-activity-date" class="text-sm t-muted" style="margin:0 0 1rem;">Aquí tienes tu actividad</p>
   <div class="card p-5 !mt-2">
     <div class="flex justify-between items-center mb-3">
       <h3 class="text-sm font-medium t-secondary flex items-center gap-1.5"><span class="msi accent" style="font-size:18px">currency_exchange</span>Tasas del día (BCV)</h3>
@@ -1006,6 +1006,7 @@ html.dark .client-action.btn-primary {color:var(--bg)}
     <div class="cash-period-actions" role="group" aria-label="Exportar resumen de Caja">
       <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashPdf()"><span class="msi" aria-hidden="true">picture_as_pdf</span>PDF</button>
       <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashExcel()"><span class="msi" aria-hidden="true">table_chart</span>Excel</button>
+      <button type="button" class="btn-secondary" data-cash-export onclick="shareCashText()"><span class="msi" aria-hidden="true">share</span>Compartir mensaje</button>
       <button type="button" class="btn-primary" data-cash-export onclick="shareCashImage()"><span class="msi" aria-hidden="true">image</span>Compartir como imagen</button>
     </div>
   </div>
@@ -1991,7 +1992,10 @@ function selectCashPeriod(period){
   cashPeriod=period;
   renderCash();
 }
-const cashReportMetrics=[['Saldo inicial','initial'],['Entradas','incoming'],['Salidas','outgoing'],['Saldo final','total']];
+const cashReportMetrics=[
+  ['Saldo inicial','initial'],['Entradas','incoming'],['Salidas','outgoing'],['Saldo final','total'],
+  ['Disponible al cierre','available'],['Apartado al cierre','reserved']
+];
 function currentCashReport(){
   if(!cashState.ready){ showAlert('Espera a que termine de cargar Caja.','error'); return null; }
   const {from,to}=cashRange();
@@ -2008,44 +2012,104 @@ function currentCashReport(){
     currency:accountById.get(leg.account).currency,amount:leg.amount,reserve:leg.reserve,
     note:entry.note || '',voided:!!entry.voided
   })));
-  return {from,to,accounts,currencies,totals,entries,rangeLabel:from===to ? displayDate(to) : displayDate(from)+' al '+displayDate(to),
+  return {from,to,accounts,currencies,totals,entries,reference:cashReferenceRate(cashVESRates()),rangeLabel:from===to ? displayDate(to) : displayDate(from)+' al '+displayDate(to),
     filename:'tereapp-caja-'+from+(from===to ? '' : '-a-'+to)};
 }
 function cashSummaryRows(report){
   return report.currencies.flatMap(currency=>cashReportMetrics.map(([label,key])=>[currency,label,report.totals.get(currency)[key]]));
 }
+function cashSummaryRateLabel(report){
+  const {reference}=report;
+  if(!report.currencies.includes('VES')) return '';
+  return reference.amount>0 ? 'Tasa de referencia · '+reference.label+': 1 '+reference.currency+' = '+cashMoney(reference.amount*100,'VES') :
+    'Tasa de referencia · '+reference.label+': sin datos';
+}
+function cashSummaryText(report){
+  const sections=['Caja · Téreapp',report.rangeLabel];
+  const rate=cashSummaryRateLabel(report);
+  if(rate) sections.push(rate);
+  for(const currency of report.currencies){
+    const totals=report.totals.get(currency);
+    const labels=cashReportMetrics.map(([label,key])=>{
+      const equivalent=currency==='VES' ? ' ('+cashReferenceAmount(totals[key],report.reference)+')' : '';
+      return label+': '+cashMoney(totals[key],currency)+equivalent;
+    });
+    sections.push('',currency,...labels);
+  }
+  return sections.join('\n');
+}
+async function shareCashText(){
+  const report=currentCashReport();
+  if(!report) return;
+  const text=cashSummaryText(report);
+  if(navigator.share){
+    try{ await navigator.share({text,title:'Resumen de Caja'}); return; }
+    catch(error){ if(error.name==='AbortError') return; }
+  }
+  try{
+    await navigator.clipboard.writeText(text);
+    showAlert('Resumen copiado para compartir.');
+  }catch(error){
+    cashDialog('Compartir texto de Caja',null);
+    const field=document.createElement('textarea');
+    field.className='input';
+    field.rows=10;
+    field.readOnly=true;
+    field.value=text;
+    cashEl('cash-fields').append(field);
+    field.focus();
+    field.select();
+  }
+}
 function cashSummaryImage(report){
   const canvas=document.createElement('canvas');
   canvas.width=900;
-  canvas.height=180+report.currencies.length*190;
+  const rate=cashSummaryRateLabel(report);
+  const headerHeight=rate ? 183 : 150;
+  const cardHeight=266;
+  const gap=18;
+  canvas.height=headerHeight+gap+report.currencies.length*(cardHeight+gap);
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#17120D';
   ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle='#472B17';
-  ctx.fillRect(0,0,canvas.width,150);
+  ctx.fillRect(0,0,canvas.width,headerHeight);
   ctx.fillStyle='#F3E9D4';
   ctx.font='bold 42px Arial,sans-serif';
   ctx.fillText('Caja · Téreapp',48,66);
   ctx.font='26px Arial,sans-serif';
   ctx.fillText(report.rangeLabel,48,113);
+  if(rate){
+    ctx.fillStyle='#D3C2B0';
+    ctx.font='20px Arial,sans-serif';
+    ctx.fillText(rate,48,151,804);
+  }
   const valueX=[55,260,465,670];
   report.currencies.forEach((currency,index)=>{
-    const y=170+index*190;
+    const y=headerHeight+gap+index*(cardHeight+gap);
     ctx.fillStyle='#211B15';
     ctx.beginPath();
-    if(ctx.roundRect) ctx.roundRect(32,y,836,166,16);
-    else ctx.rect(32,y,836,166);
+    if(ctx.roundRect) ctx.roundRect(32,y,836,cardHeight,16);
+    else ctx.rect(32,y,836,cardHeight);
     ctx.fill();
     ctx.fillStyle='#E8C199';
     ctx.font='bold 28px Arial,sans-serif';
     ctx.fillText(currency,55,y+45);
+    const totals=report.totals.get(currency);
     cashReportMetrics.forEach(([label,key],i)=>{
+      const x=valueX[i%4];
+      const rowY=y+85+Math.floor(i/4)*100;
       ctx.fillStyle='#D3C2B0';
-      ctx.font='21px Arial,sans-serif';
-      ctx.fillText(label,valueX[i],y+89,185);
+      ctx.font='20px Arial,sans-serif';
+      ctx.fillText(label,x,rowY,185);
       ctx.fillStyle='#F3E9D4';
       ctx.font='bold 26px Arial,sans-serif';
-      ctx.fillText(cashMoney(report.totals.get(currency)[key],currency),valueX[i],y+127,185);
+      ctx.fillText(cashMoney(totals[key],currency),x,rowY+32,185);
+      if(currency==='VES'){
+        ctx.fillStyle='#E8C199';
+        ctx.font='19px Arial,sans-serif';
+        ctx.fillText(cashReferenceAmount(totals[key],report.reference),x,rowY+60,185);
+      }
     });
   });
   const url=canvas.toDataURL('image/png');
@@ -2068,7 +2132,7 @@ async function shareCashImage(){
   if(!report) return;
   try{
     const file=cashSummaryImage(report);
-    const payload={files:[file],title:'Resumen de Caja'};
+    const payload={files:[file],title:'Resumen de Caja',text:cashSummaryText(report)};
     if(navigator.share && navigator.canShare?.(payload)){
       try{ await navigator.share(payload); return; }
       catch(error){ if(error.name==='AbortError') return; }
@@ -2082,8 +2146,10 @@ function downloadCashExcel(){
   if(!window.XLSX){ showAlert('No se pudo cargar el generador de Excel.','error'); return; }
   const book=XLSX.utils.book_new();
   const add=(name,rows)=>XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),name);
-  add('Resumen',[[report.rangeLabel],['Moneda','Indicador','Monto'],
-    ...cashSummaryRows(report).map(([currency,label,amount])=>[currency,label,amount/100])]);
+  const rate=cashSummaryRateLabel(report);
+  add('Resumen',[[report.rangeLabel],...(rate ? [[rate]] : []),['Moneda','Indicador','Monto','Equivalente referencial'],
+    ...cashSummaryRows(report).map(([currency,label,amount])=>[currency,label,amount/100,
+      currency==='VES' ? cashReferenceAmount(amount,report.reference) : ''])]);
   add('Cuentas',[['Cuenta','Moneda','Saldo','Apartado'],...report.accounts.map(account=>{
     const {balance,reserved}=report.totals.get(account.currency).balances.get(account.id);
     return [account.name,account.currency,balance/100,reserved/100];
@@ -2110,7 +2176,12 @@ function downloadCashPdf(){
   doc.setFontSize(10);
   line(report.rangeLabel);
   y+=3;
-  for(const [currency,label,amount] of cashSummaryRows(report)) line(currency+' · '+label+': '+cashMoney(amount,currency));
+  const rate=cashSummaryRateLabel(report);
+  if(rate) line(rate);
+  for(const [currency,label,amount] of cashSummaryRows(report)){
+    const equivalent=currency==='VES' ? ' ('+cashReferenceAmount(amount,report.reference)+')' : '';
+    line(currency+' · '+label+': '+cashMoney(amount,currency)+equivalent);
+  }
   y+=4;
   line('Cuentas');
   for(const account of report.accounts){
@@ -2166,11 +2237,18 @@ const cashRateChoices = [
   {currency:'USDT',key:'binanceP2P',label:'Binance P2P'}
 ];
 let cashReferenceCurrency = 'USD';
+function cashReferenceRate(rates){
+  const choice=cashRateChoices.find(rate=>rate.currency===cashReferenceCurrency);
+  const amount=rates[choice.currency];
+  return {...choice,amount:Number.isFinite(amount) && amount>0 ? amount : 0};
+}
+function cashReferenceAmount(value,reference){
+  if(!reference.amount) return 'Sin tasa';
+  return '≈ '+cashMoney(Math.round(value/reference.amount),reference.currency);
+}
 function cashVesReference(amount,rates){
-  const choice = cashRateChoices.find(rate=>rate.currency === cashReferenceCurrency);
-  const rate = rates[choice.currency];
-  if(!Number.isFinite(rate) || rate <= 0) return 'Sin tasa · '+choice.label;
-  return '≈ '+cashMoney(Math.round(amount/rate),choice.currency)+' · '+choice.label;
+  const reference=cashReferenceRate(rates);
+  return cashReferenceAmount(amount,reference)+' · '+reference.label;
 }
 function appendCashAmount(container,amount,currency,rates){
   const value = cashText(cashAmountLabel(amount,currency,rates));
@@ -3047,6 +3125,10 @@ function renderGreeting(){
   const moment = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   const name = window.currentUserFirstName || '';
   el.textContent = name ? `${moment}, ${name}` : moment;
+  const date = new Intl.DateTimeFormat('es-VE', {
+    weekday:'long', day:'numeric', month:'long', timeZone:'America/Caracas'
+  }).format(new Date()).replace(',', '');
+  document.getElementById('dashboard-activity-date').textContent = 'Aquí tienes tu actividad del ' + date;
 }
 
 let dashboardPeriod='today';
