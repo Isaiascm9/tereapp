@@ -215,6 +215,8 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
 @media(min-width:640px){.cash-filters #cash-range-label {margin-inline-start:auto}}
 .cash-filters select,.cash-filters input {width:auto;max-width:100%}
 .cash-filters label {min-width:0}
+.cash-date-fields:not(.hidden) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+@media(max-width:639px){.cash-filters .cash-date-fields {grid-column:1/-1}}
 .cash-rate-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem}
 .cash-rate-button {min-width:0; text-align:left; border:1px solid var(--border); border-radius:.75rem; padding:.7rem; color:var(--text-primary); background:var(--surface-alt); overflow-wrap:anywhere}
 .cash-rate-button[aria-pressed="true"] {background:color-mix(in srgb,var(--surface-alt) 90%,#000); border-color:var(--accent)}
@@ -457,17 +459,17 @@ html.dark .sale-confirm-button {color:var(--bg)}
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="card p-4 cursor-pointer hover:opacity-90" onclick="openDashboardPeriodModal()">
       <div class="flex items-center gap-1">
-        <p id="stat-net-profit-label" class="text-xs font-medium t-muted uppercase tracking-wide">Ganancia neta (mes)</p>
+        <p id="stat-net-profit-label" class="text-xs font-medium t-muted uppercase tracking-wide">Ganancia neta (hoy)</p>
         <span class="msi t-muted" style="font-size:14px">expand_more</span>
       </div>
       <h3 id="stat-net-profit" class="text-2xl font-medium mt-1 t-primary">$0.00</h3>
     </div>
     <div class="card p-4">
-      <p id="stat-month-sales-label" class="text-xs font-medium t-muted uppercase tracking-wide">Ventas (mes)</p>
+      <p id="stat-month-sales-label" class="text-xs font-medium t-muted uppercase tracking-wide">Ventas (hoy)</p>
       <h3 id="stat-month-sales" class="text-2xl font-medium mt-1 t-primary">$0.00</h3>
     </div>
     <div class="card p-4">
-      <p id="stat-month-expenses-label" class="text-xs font-medium t-muted uppercase tracking-wide">Gastos (mes)</p>
+      <p id="stat-month-expenses-label" class="text-xs font-medium t-muted uppercase tracking-wide">Gastos (hoy)</p>
       <h3 id="stat-month-expenses" class="text-2xl font-medium mt-1 t-primary">$0.00</h3>
     </div>
     <div class="card p-4">
@@ -478,14 +480,26 @@ html.dark .sale-confirm-button {color:var(--bg)}
 
   <!-- Popup: elegir periodo -->
   <div id="dashboard-period-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" style="background:rgba(0,0,0,.5)">
-    <div class="card max-w-xs w-full p-5 space-y-2">
+    <div class="card max-w-xs w-full p-5 space-y-2 max-h-[90dvh] overflow-y-auto">
       <div class="flex justify-between items-center mb-2">
-        <h3 class="font-medium text-base">Ver periodo</h3>
+        <h3 class="font-medium text-base">Ver período</h3>
         <button onclick="closeModal('dashboard-period-modal')" class="t-muted"><span class="msi">close</span></button>
       </div>
+      <button onclick="setDashboardPeriod('today')" id="period-opt-today" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Hoy</button>
+      <button onclick="setDashboardPeriod('7')" id="period-opt-7" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Últimos 7 días</button>
+      <button onclick="setDashboardPeriod('14')" id="period-opt-14" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Últimos 14 días</button>
       <button onclick="setDashboardPeriod('current')" id="period-opt-current" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Mes actual</button>
       <button onclick="setDashboardPeriod('previous')" id="period-opt-previous" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Mes anterior</button>
-      <button onclick="setDashboardPeriod('all')" id="period-opt-all" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Total (desde la primera venta)</button>
+      <button onclick="setDashboardPeriod('all')" id="period-opt-all" class="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium">Todo el historial activo</button>
+      <details id="dashboard-custom" class="border-t b pt-2">
+        <summary id="period-opt-custom" class="px-3.5 py-2 cursor-pointer rounded-xl text-sm font-medium">Por período</summary>
+        <form class="space-y-2 mt-2" onsubmit="applyDashboardRange(event)">
+          <label class="block text-xs t-muted">Desde<input id="dashboard-from" class="input" type="date" required></label>
+          <label class="block text-xs t-muted">Hasta<input id="dashboard-to" class="input" type="date" required></label>
+          <p id="dashboard-range-error" role="alert" class="text-xs t-muted"></p>
+          <button type="submit" class="btn-primary w-full px-3 py-2 text-sm">Aplicar</button>
+        </form>
+      </details>
     </div>
   </div>
 
@@ -716,14 +730,17 @@ html.dark .sale-confirm-button {color:var(--bg)}
     <label class="sr-only" for="cash-period">Período de Caja</label>
     <select id="cash-period" class="input" onchange="renderCash()">
       <option value="today">Hoy</option><option value="yesterday">Ayer</option><option value="7">Últimos 7 días</option>
-      <option value="14">Últimos 14 días</option><option value="30">Últimos 30 días</option><option value="date">Elegir fecha</option>
+      <option value="14">Últimos 14 días</option><option value="30">Últimos 30 días</option><option value="date">Desde / Hasta</option>
     </select>
     <label class="flex items-center gap-2 text-sm">Moneda
       <select id="cash-currency" class="input" onchange="renderCash()">
         <option value="all">Todas</option><option>USD</option><option>VES</option><option>EUR</option><option>USDT</option>
       </select>
     </label>
-    <input id="cash-day" class="input hidden" type="date" aria-label="Fecha de Caja" onchange="renderCash()">
+    <div id="cash-date-fields" class="hidden cash-date-fields">
+      <label class="text-xs t-muted">Desde<input id="cash-from" class="input" type="date" onchange="updateCashDates('from')"></label>
+      <label class="text-xs t-muted">Hasta<input id="cash-to" class="input" type="date" onchange="updateCashDates('to')"></label>
+    </div>
     <p id="cash-range-label" class="text-sm t-muted"></p>
   </div>
   <div class="card p-4">
@@ -1632,16 +1649,25 @@ function offsetCalendarDay(day, offset){
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0,10);
 }
+function updateCashDates(changed){
+  const from=cashEl('cash-from'), to=cashEl('cash-to');
+  if(cashDateValid(from.value) && cashDateValid(to.value) && from.value>to.value){
+    if(changed==='from') to.value=from.value;
+    else from.value=to.value;
+  }
+  renderCash();
+}
 function cashRange(){
-  const choice = cashEl('cash-period').value;
-  const today = todayIso();
-  const date = cashEl('cash-day');
-  date.max = today;
-  date.classList.toggle('hidden',choice !== 'date');
-  if(!cashDateValid(date.value)) date.value = today;
-  if(choice === 'date') return {from:date.value,to:date.value};
-  if(choice === 'yesterday'){
-    const yesterday = offsetCalendarDay(today,-1);
+  const choice=cashEl('cash-period').value;
+  const today=todayIso();
+  const from=cashEl('cash-from'), to=cashEl('cash-to');
+  from.max=to.max=today;
+  cashEl('cash-date-fields').classList.toggle('hidden',choice!=='date');
+  if(!cashDateValid(from.value)) from.value=today;
+  if(!cashDateValid(to.value)) to.value=today;
+  if(choice==='date') return {from:from.value,to:to.value};
+  if(choice==='yesterday'){
+    const yesterday=offsetCalendarDay(today,-1);
     return {from:yesterday,to:yesterday};
   }
   return {from:offsetCalendarDay(today,1-(Number(choice)||1)),to:today};
@@ -1734,7 +1760,7 @@ function renderCashRates(){
   });
 }
 function renderCash(){
-  if(!cashEl('cash-day')) return;
+  if(!cashEl('cash-from')) return;
   const {from,to} = cashRange();
   const rates = cashVESRates();
   const filter = cashEl('cash-currency').value;
@@ -2153,6 +2179,7 @@ function switchTab(id){
   window.scrollTo({top:0, behavior:'smooth'});
   const desktopMain = document.querySelector('#desktop-layout main');
   if(desktopMain) desktopMain.scrollTop = 0;
+  if(id==='dashboard') dashboardPeriod='today';
   renderAll();
   if(id==='sales'){
     saleLastScroll = window.scrollY;
@@ -2567,49 +2594,69 @@ function renderGreeting(){
   el.textContent = name ? `${moment}, ${name}` : moment;
 }
 
-let dashboardPeriod = 'current'; // 'current' | 'previous' | 'all'
-
+let dashboardPeriod='today';
+let dashboardCustomRange=null;
+const dashboardPeriodLabels={
+  today:'hoy', '7':'últimos 7 días', '14':'últimos 14 días', current:'mes actual',
+  previous:'mes anterior', all:'historial activo', custom:'período'
+};
 function openDashboardPeriodModal(){
-  const modal = document.getElementById('dashboard-period-modal');
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
-  ['current','previous','all'].forEach(p=>{
-    const btn = document.getElementById('period-opt-'+p);
-    if(p===dashboardPeriod){ btn.style.background='var(--accent-soft)'; btn.style.color='var(--accent)'; }
-    else { btn.style.background='transparent'; btn.style.color=''; }
-  });
+  openModal('dashboard-period-modal');
+  const today=todayIso();
+  const from=cashEl('dashboard-from'), to=cashEl('dashboard-to');
+  from.max=to.max=today;
+  from.value=dashboardCustomRange?.from || today;
+  to.value=dashboardCustomRange?.to || today;
+  cashEl('dashboard-range-error').textContent='';
+  cashEl('dashboard-custom').open=dashboardPeriod==='custom';
+  for(const option of Object.keys(dashboardPeriodLabels)){
+    const btn=cashEl('period-opt-'+option);
+    const selected=option===dashboardPeriod;
+    btn.style.background=selected ? 'var(--accent-bg)' : 'transparent';
+    btn.style.color=selected ? 'var(--accent)' : '';
+    if(btn.tagName==='BUTTON') btn.setAttribute('aria-pressed',String(selected));
+  }
 }
-
 function setDashboardPeriod(period){
-  dashboardPeriod = period;
+  dashboardPeriod=period;
   closeModal('dashboard-period-modal');
   renderDashboard();
 }
-
-function prevMonthKey(key){
-  const [y,m] = key.split('-').map(Number);
-  const d = new Date(y, m-2, 1); // m-1 es el mes actual (0-index), -1 más = mes anterior
-  return monthKey(isoDate(d));
+function applyDashboardRange(event){
+  event.preventDefault();
+  const from=cashEl('dashboard-from').value, to=cashEl('dashboard-to').value;
+  if(!cashDateValid(from) || !cashDateValid(to) || from>to){
+    cashEl('dashboard-range-error').textContent='Elige un rango válido. Desde debe ser igual o anterior a Hasta.';
+    return;
+  }
+  dashboardCustomRange={from,to};
+  setDashboardPeriod('custom');
 }
-
-function salesForPeriod(){
-  if(dashboardPeriod==='all') return appData.sales;
-  const key = dashboardPeriod==='previous' ? prevMonthKey(monthKey(todayIso())) : monthKey(todayIso());
-  return salesInMonth(key);
-}
-function expensesForPeriod(){
-  if(dashboardPeriod==='all') return appData.expenses;
-  const key = dashboardPeriod==='previous' ? prevMonthKey(monthKey(todayIso())) : monthKey(todayIso());
-  return expensesInMonth(key);
+function dashboardRange(){
+  const today=todayIso(), monthStart=today.slice(0,7)+'-01';
+  if(dashboardPeriod==='all') return null;
+  if(dashboardPeriod==='custom') return dashboardCustomRange;
+  if(dashboardPeriod==='current') return {from:monthStart,to:today};
+  if(dashboardPeriod==='previous'){
+    const end=offsetCalendarDay(monthStart,-1);
+    return {from:end.slice(0,7)+'-01',to:end};
+  }
+  return {from:offsetCalendarDay(today,1-(Number(dashboardPeriod)||1)),to:today};
 }
 function periodLabelSuffix(){
-  return dashboardPeriod==='previous' ? '(mes anterior)' : dashboardPeriod==='all' ? '(total)' : '(mes)';
+  if(dashboardPeriod==='custom'){
+    const {from,to}=dashboardCustomRange;
+    return '('+displayDate(from)+' al '+displayDate(to)+')';
+  }
+  return '('+dashboardPeriodLabels[dashboardPeriod]+')';
 }
 
 function renderDashboard(){
   renderGreeting();
-  const periodSales = salesForPeriod();
-  const periodExpenses = expensesForPeriod();
+  const range=dashboardRange();
+  const sales=validReportSales(appData.sales);
+  const periodSales=range ? sales.filter(sale=>sale.dateIso>=range.from && sale.dateIso<=range.to) : sales;
+  const periodExpenses=range ? expensesOverlapping(range.from,range.to) : appData.expenses;
 
   const salesTotal = periodSales.reduce((a,s)=>a+s.total,0);
   const salesProfit = periodSales.reduce((a,s)=>a+s.totalProfit,0);
