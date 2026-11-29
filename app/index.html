@@ -269,16 +269,16 @@ html.dark .sale-confirm-button {color:var(--bg)}
 #tab-sales button:disabled {opacity:.5}
 @media(max-width:767px){.quick-sale-grid {grid-template-columns:minmax(0,1fr)}}
 @media(max-width:639px){
- #tab-sales {padding-bottom:10rem}
+ #tab-sales.sale-dock-active {padding-bottom:10rem}
  #tab-sales .card {padding:.8rem}
  .sale-payment-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
  .sale-payment-option {flex-direction:column;justify-content:center;text-align:center;font-size:.75rem;line-height:1.25;padding:.5rem .25rem;min-height:76px;gap:.35rem}
  .sale-icon-button {min-height:40px;min-width:36px}
- .sale-confirm-strip {position:fixed;inset-inline:.5rem;bottom:calc(57px + env(safe-area-inset-bottom));z-index:40;background:var(--surface-alt);border:1px solid var(--border);box-shadow:0 3px 15px #0004;gap:.4rem}
+ #tab-sales.sale-dock-active .sale-confirm-strip {position:fixed;inset-inline:.5rem;bottom:calc(57px + env(safe-area-inset-bottom));z-index:40;background:var(--surface-alt);border:1px solid var(--border);box-shadow:0 3px 15px #0004;gap:.4rem}
  .sale-confirm-strip .sale-confirm-button {width:100%}
  .sale-total-copy {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 .6rem}
  .sale-total-copy > p:first-child {width:100%}
- .sale-confirm-strip:has(#confirm-sale-btn.hidden) {position:static}
+ #tab-sales.sale-dock-active .sale-confirm-strip:has(#confirm-sale-btn.hidden) {position:static}
  body:has(#tab-sales:not(.hidden)) .fab {display:none}
 }
 </style>
@@ -618,13 +618,10 @@ html.dark .sale-confirm-button {color:var(--bg)}
           <select class="input" id="sale-cash-account" onchange="selectedSaleAccount=this.value"></select>
           <p class="text-xs t-muted mt-1" id="sale-cash-hint"></p>
         </div>
-        <details class="text-sm"><summary class="cursor-pointer t-muted mb-2">Otro método de pago</summary>
-      <div>
-        <label class="block text-xs font-medium t-muted uppercase mb-1">Método de pago</label>
-        <select id="sale-payment" onchange="calculateGrandTotal()" class="input">
-          <option>Efectivo</option><option>Transferencia</option><option>Pago Móvil</option><option>Otro</option>
-        </select>
-      </div>
+        <input type="hidden" id="sale-payment" value="Efectivo">
+        <details id="sale-other-details" class="text-sm">
+          <summary class="cursor-pointer t-muted mb-2">Otro método de pago</summary>
+          <input id="sale-other-payment" type="text" maxlength="60" class="input" aria-label="Nombre del método de pago" placeholder="Escribe el método de pago" oninput="updateQuickSaleSummary()">
         </details>
         <div class="sale-confirm-strip bg-accent-soft rounded-xl p-3">
           <div class="sale-total-copy"><p class="text-xs uppercase">Total a cobrar</p>
@@ -2157,6 +2154,11 @@ function switchTab(id){
   const desktopMain = document.querySelector('#desktop-layout main');
   if(desktopMain) desktopMain.scrollTop = 0;
   renderAll();
+  if(id==='sales'){
+    saleLastScroll = window.scrollY;
+    saleDockDown = true;
+    updateSaleDock();
+  }
   if(id==='weborders'){ loadWebOrders(); }
   if(id==='cash'){ cashReferenceCurrency = 'USD'; renderCash(); }
   if(id==='settings'){ updatePushUI(); }
@@ -2750,6 +2752,36 @@ const quickPayments = {
 };
 let selectedSaleAccount = '';
 let quickSaleBusy = false;
+let saleLastScroll = 0;
+let saleDockDown = true;
+function updateSaleDock(){
+  const tab=cashEl('tab-sales');
+  const active=document.activeElement;
+  const typing=tab.contains(active) && active.matches('input:not([type="hidden"]), textarea');
+  tab.classList.toggle('sale-dock-active',saleDockDown && !typing);
+}
+window.addEventListener('scroll',()=>{
+  const tab=cashEl('tab-sales');
+  if(tab.classList.contains('hidden') || !matchMedia('(max-width:639px)').matches) return;
+  const y=Math.max(0,window.scrollY);
+  if(Math.abs(y-saleLastScroll)<6) return;
+  saleDockDown=y>saleLastScroll;
+  saleLastScroll=y;
+  updateSaleDock();
+},{passive:true});
+cashEl('tab-sales').addEventListener('focusin',updateSaleDock);
+cashEl('tab-sales').addEventListener('focusout',()=>requestAnimationFrame(updateSaleDock));
+updateSaleDock();
+
+function getSalePayment(){
+  return cashEl('sale-other-payment').value.trim() || cashEl('sale-payment').value;
+}
+function setSalePayment(method){
+  const standard=Object.values(quickPayments).some(option=>option.method===method);
+  cashEl('sale-payment').value=standard ? method : 'Efectivo';
+  cashEl('sale-other-payment').value=standard ? '' : method || '';
+  cashEl('sale-other-details').open=!!method && !standard;
+}
 
 function saleSearchKey(text){
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -2815,6 +2847,9 @@ function addSaleProduct(id){
   const row=currentSaleItems.find(item=>item.productId===id && item.unitPrice==null);
   if(row) row.qty++;
   else currentSaleItems.push({productId:id,qty:1});
+  const search=cashEl('sale-search');
+  search.value='';
+  search.blur();
   renderSalesItemRows();
 }
 function renderSalesItemRows(){
@@ -2872,7 +2907,7 @@ function setQuickPayment(key){
     showAlert('Actualiza la tasa Dólar BCV o elige otra tasa disponible en Cobrar en.','error');
     return;
   }
-  cashEl('sale-payment').value=option.method;
+  setSalePayment(option.method);
   if(option.rate==='USD' || rate.value==='USD') rate.value=option.rate;
   calculateGrandTotal();
 }
@@ -2893,7 +2928,7 @@ function renderSaleAccount(){
   hint.textContent=!cashState.ready ? 'Cargando Caja…' : accounts.length ? '' : 'Crea una cuenta en '+currency+' para registrar el cobro.';
 }
 function updateQuickSaleSummary(){
-  const payment=cashEl('sale-payment').value;
+  const payment=getSalePayment();
   const rate=getSelectedRate();
   for(const button of document.querySelectorAll('[data-quick-payment]')){
     const option=quickPayments[button.dataset.quickPayment];
@@ -2933,7 +2968,7 @@ function resetQuickSale(){
   currentSaleItems=[];
   selectedSaleAccount='';
   cashEl('sale-search').value='';
-  cashEl('sale-payment').value='Efectivo';
+  setSalePayment('Efectivo');
   cashEl('sale-status').value='Pagado';
   cashEl('sale-extra-details').open=false;
 }
@@ -2989,7 +3024,7 @@ async function handleMultiSaleSubmit(){
     items: itemsSummary,
     total: finalTotal,
     totalCost, totalProfit,
-    payment: document.getElementById('sale-payment').value,
+    payment: getSalePayment(),
     discount,
     status: document.getElementById('sale-status').value,
     clientId: document.getElementById('sale-client').value || null,
@@ -3061,7 +3096,14 @@ function openSaleEditModal(id){
   const clientSel = document.getElementById('edit-sale-client');
   clientSel.innerHTML = '<option value="">Sin cliente</option>' + appData.clients.map(c=>`<option value="${c.id}">${c.name}${c.phone ? ' — '+c.phone : ''}${c.source==='web' ? ' (Web)' : ''}</option>`).join('');
   clientSel.value = sale.clientId || '';
-  document.getElementById('edit-sale-payment').value = sale.payment;
+  const paymentField = cashEl('edit-sale-payment');
+  paymentField.querySelector('[data-custom-payment]')?.remove();
+  if(sale.payment && ![...paymentField.options].some(option=>option.value===sale.payment)){
+    const custom = new Option(sale.payment,sale.payment);
+    custom.dataset.customPayment='';
+    paymentField.add(custom);
+  }
+  paymentField.value=sale.payment || 'Otro';
   document.getElementById('edit-sale-discount').value = sale.discount || 0;
   document.getElementById('edit-sale-status').value = sale.status;
   document.getElementById('edit-sale-due-date').value = sale.dueDate || '';
@@ -3346,7 +3388,7 @@ async function handleGenerateOrder(){
     items: itemsSummary,
     total: finalTotal,
     totalCost,
-    payment: document.getElementById('sale-payment').value,
+    payment: getSalePayment(),
     discount,
     status: document.getElementById('sale-status').value,
     clientId: document.getElementById('sale-client').value || null,
@@ -3436,7 +3478,7 @@ function renderOrdersList(){
       <div class="flex justify-between items-start gap-2">
         <div class="pr-11">
           <p class="text-sm font-medium">${o.orderNumber ? `<span class="t-muted">#${o.orderNumber}</span> ` : ''}${client ? client.name : 'Sin cliente'} ${o.source==='web' ? '<span class="bg-accent-soft text-accent text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide align-middle">Web</span>' : ''}${hasDiscountedItem ? '<span class="bg-accent-soft text-accent text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide align-middle ml-1">Descuento</span>' : ''}</p>
-          <p class="text-xs t-muted">${displayDate(o.dateIso)} · ${o.payment}${o.webShipping ? ' · '+o.webShipping : ''}${o.webAddress ? ' · '+o.webAddress : ''}</p>
+          <p class="text-xs t-muted">${displayDate(o.dateIso)} · ${escapeHtmlWeb(o.payment || '')}${o.webShipping ? ' · '+o.webShipping : ''}${o.webAddress ? ' · '+o.webAddress : ''}</p>
         </div>
       </div>
       ${o.orderNumber ? `
@@ -4012,7 +4054,7 @@ function openOrderForEdit(id){
   renderSalesItemRows();
   document.getElementById('sale-client').value = order.clientId || '';
   document.getElementById('sale-date').value = order.dateIso || todayIso();
-  document.getElementById('sale-payment').value = order.payment;
+  setSalePayment(order.payment);
   document.getElementById('sale-discount').value = order.discount || 0;
   document.getElementById('sale-status').value = order.status;
   document.getElementById('sale-notes').value = order.notes || '';
@@ -5156,7 +5198,7 @@ function exportToExcel(){
     const items = s.items.map(it=>`${it.qty}x ${it.name}`).join(' | ');
     const client = appData.clients.find(c=>c.id===s.clientId);
     const rateLabel = s.rateType==='BCV_USD' ? 'BCV Dólar' : s.rateType==='BCV_EUR' ? 'BCV Euro' : s.rateType==='BINANCE_P2P' ? 'Binance P2P' : '';
-    csv += `${displayDate(s.dateIso)},"${items}",${client?client.name:'Sin cliente'},${s.status},${s.payment},${s.total},${rateLabel},${s.totalVES?s.totalVES.toFixed(2):''}\n`;
+    csv += `${displayDate(s.dateIso)},"${items}",${client?client.name:'Sin cliente'},${s.status},"${String(s.payment || '').replace(/^\s*[=+@-]/,match=>"'"+match).replace(/"/g,'""')}",${s.total},${rateLabel},${s.totalVES?s.totalVES.toFixed(2):''}\n`;
   });
   csv += "\n--- CATÁLOGO Y COSTOS ---\nProducto,Tipo de tela,Metros de tela,Costo Tela,Insumos,Mano de obra,Precio,Stock\n";
   appData.products.forEach(p=>{
