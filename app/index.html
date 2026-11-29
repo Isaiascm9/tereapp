@@ -1006,8 +1006,7 @@ html.dark .client-action.btn-primary {color:var(--bg)}
     <div class="cash-period-actions" role="group" aria-label="Exportar resumen de Caja">
       <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashPdf()"><span class="msi" aria-hidden="true">picture_as_pdf</span>PDF</button>
       <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashExcel()"><span class="msi" aria-hidden="true">table_chart</span>Excel</button>
-      <button type="button" class="btn-secondary" data-cash-export onclick="shareCashText()"><span class="msi" aria-hidden="true">share</span>Compartir mensaje</button>
-      <button type="button" class="btn-primary" data-cash-export onclick="shareCashImage()"><span class="msi" aria-hidden="true">image</span>Compartir como imagen</button>
+      <button type="button" class="btn-primary" data-cash-export onclick="shareCashImage()"><span class="msi" aria-hidden="true">share</span>Compartir mensaje</button>
     </div>
   </div>
   <div class="card p-4">
@@ -2037,29 +2036,6 @@ function cashSummaryText(report){
     sections.push('',currency,...labels);
   }
   return sections.join('\n');
-}
-async function shareCashText(){
-  const report=currentCashReport();
-  if(!report) return;
-  const text=cashSummaryText(report);
-  if(navigator.share){
-    try{ await navigator.share({text,title:'Resumen de Caja'}); return; }
-    catch(error){ if(error.name==='AbortError') return; }
-  }
-  try{
-    await navigator.clipboard.writeText(text);
-    showAlert('Resumen copiado para compartir.');
-  }catch(error){
-    cashDialog('Compartir texto de Caja',null);
-    const field=document.createElement('textarea');
-    field.className='input';
-    field.rows=10;
-    field.readOnly=true;
-    field.value=text;
-    cashEl('cash-fields').append(field);
-    field.focus();
-    field.select();
-  }
 }
 function cashSummaryImage(report){
   const canvas=document.createElement('canvas');
@@ -3125,9 +3101,11 @@ function renderGreeting(){
   const moment = hour < 12 ? 'Buenos días' : hour < 19 ? 'Buenas tardes' : 'Buenas noches';
   const name = window.currentUserFirstName || '';
   el.textContent = name ? `${moment}, ${name}` : moment;
-  const date = new Intl.DateTimeFormat('es-VE', {
-    weekday:'long', day:'numeric', month:'long', timeZone:'America/Caracas'
-  }).format(new Date()).replace(',', '');
+  const now = new Date();
+  const timeZone = 'America/Caracas';
+  const weekday = new Intl.DateTimeFormat('es-VE', { weekday:'long', timeZone }).format(now);
+  const monthDay = new Intl.DateTimeFormat('es-VE', { day:'numeric', month:'long', timeZone }).format(now);
+  const date = weekday + ', ' + monthDay;
   document.getElementById('dashboard-activity-date').textContent = 'Aquí tienes tu actividad del ' + date;
 }
 
