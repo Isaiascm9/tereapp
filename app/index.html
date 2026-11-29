@@ -247,19 +247,38 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
 .sale-icon-button .msi {font-size:18px}
 .input.sale-quantity {width:3.1rem;padding:.35rem;text-align:center}
 .sale-payment-grid {display:grid;gap:.45rem}
-.sale-payment-option {display:flex;align-items:center;gap:.5rem;padding:.65rem;text-align:left;border:1px solid var(--border);min-width:0}
-.sale-payment-option[aria-pressed="true"] {background:var(--accent-soft);border-color:var(--accent)}
+.sale-payment-option {display:flex;align-items:center;gap:.65rem;padding:.7rem .8rem;text-align:left;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-primary);min-width:0;min-height:48px;font-weight:500}
+.sale-payment-option .msi {color:var(--accent);font-size:21px}
+.sale-payment-option:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.sale-payment-option:hover {background:var(--surface-alt)}
+.sale-section-heading {display:flex;align-items:center;gap:.55rem}
+.sale-search-field {display:flex;align-items:center;gap:.5rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:0 .55rem}
+.sale-search-field:focus-within {border-color:var(--accent)}
+.sale-search-field .input {border:0;background:transparent;padding-inline:0;box-shadow:none;outline:0}
+.sale-search-field input::-webkit-search-cancel-button {display:none}
+.sale-search-field button {background:transparent;color:var(--text-secondary)}
+.sale-confirm-button {display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px}
+html.dark .sale-confirm-button {color:var(--bg)}
+.sale-confirm-button .msi {font-size:19px}
+.sale-secondary-actions {display:flex;flex-wrap:wrap;gap:.4rem}
+.sale-secondary-actions button {display:inline-flex;align-items:center;gap:.4rem}
+.sale-secondary-actions .msi {font-size:17px}
+.sale-payment-option[aria-pressed="true"] {background:var(--accent-bg);border-color:var(--accent)}
 .sale-confirm-strip {display:flex;flex-direction:column;gap:.65rem}
 #sale-extra-details summary span {margin-inline-start:.45rem}
 #tab-sales button:disabled {opacity:.5}
 @media(max-width:767px){.quick-sale-grid {grid-template-columns:minmax(0,1fr)}}
 @media(max-width:639px){
- #tab-sales {padding-bottom:7rem}
+ #tab-sales {padding-bottom:10rem}
  #tab-sales .card {padding:.8rem}
  .sale-payment-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
- .sale-payment-option {flex-direction:column;justify-content:center;text-align:center;font-size:.74rem;padding:.4rem;min-height:60px}
+ .sale-payment-option {flex-direction:column;justify-content:center;text-align:center;font-size:.75rem;line-height:1.25;padding:.5rem .25rem;min-height:76px;gap:.35rem}
  .sale-icon-button {min-height:40px;min-width:36px}
- .sale-confirm-strip {position:fixed;inset-inline:.5rem;bottom:calc(57px + env(safe-area-inset-bottom));z-index:40;background:var(--surface);border:1px solid var(--border);box-shadow:0 3px 15px #0004;flex-direction:row;align-items:center;justify-content:space-between}
+ .sale-confirm-strip {position:fixed;inset-inline:.5rem;bottom:calc(57px + env(safe-area-inset-bottom));z-index:40;background:var(--surface-alt);border:1px solid var(--border);box-shadow:0 3px 15px #0004;gap:.4rem}
+ .sale-confirm-strip .sale-confirm-button {width:100%}
+ .sale-total-copy {display:flex;align-items:baseline;flex-wrap:wrap;gap:0 .6rem}
+ .sale-total-copy > p:first-child {width:100%}
+ .sale-confirm-strip:has(#confirm-sale-btn.hidden) {position:static}
  body:has(#tab-sales:not(.hidden)) .fab {display:none}
 }
 </style>
@@ -528,9 +547,10 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
     <h2 id="sales-form-title" class="text-base font-medium t-primary flex items-center gap-2"><span class="msi accent">point_of_sale</span>Registrar venta</h2>
     <div class="quick-sale-grid">
       <div class="card p-4 space-y-3">
-        <h3 class="font-medium">Productos</h3>
+        <h3 class="font-medium sale-section-heading"><span class="msi accent" aria-hidden="true">shopping_cart</span>Productos</h3>
         <label for="sale-search" class="sr-only">Buscar producto</label>
-        <div class="flex items-center gap-2">
+        <div class="sale-search-field">
+          <span class="msi accent" aria-hidden="true">search</span>
           <input id="sale-search" type="search" class="input min-w-0" placeholder="Buscar producto" autocomplete="off" oninput="renderSaleSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();cashEl('sale-search-results').querySelector('button:not(:disabled)')?.click()}">
           <button type="button" class="btn-secondary sale-icon-button" aria-label="Limpiar búsqueda" onclick="cashEl('sale-search').value='';renderSaleSearch();cashEl('sale-search').focus()"><span class="msi" aria-hidden="true">close</span></button>
         </div>
@@ -582,11 +602,11 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
         </details>
       </div>
       <div class="card p-4 space-y-3">
-        <h3 class="font-medium">Cobro</h3>
+        <h3 class="font-medium sale-section-heading"><span class="msi accent" aria-hidden="true">credit_card</span>Cobro</h3>
         <div class="sale-payment-grid" role="group" aria-label="Cobro rápido">
-          <button type="button" class="btn-secondary sale-payment-option" data-quick-payment="cash" onclick="setQuickPayment('cash')"><span class="msi" aria-hidden="true">payments</span>Efectivo USD</button>
-          <button type="button" class="btn-secondary sale-payment-option" data-quick-payment="mobile" onclick="setQuickPayment('mobile')"><span class="msi" aria-hidden="true">qr_code</span>Pago móvil en Bs</button>
-          <button type="button" class="btn-secondary sale-payment-option" data-quick-payment="transfer" onclick="setQuickPayment('transfer')"><span class="msi" aria-hidden="true">swap_horiz</span>Transferencia en Bs</button>
+          <button type="button" class="sale-payment-option" data-quick-payment="cash" onclick="setQuickPayment('cash')"><span class="msi" aria-hidden="true">payments</span>Efectivo USD</button>
+          <button type="button" class="sale-payment-option" data-quick-payment="mobile" onclick="setQuickPayment('mobile')"><span class="msi" aria-hidden="true">qr_code</span>Pago móvil en Bs</button>
+          <button type="button" class="sale-payment-option" data-quick-payment="transfer" onclick="setQuickPayment('transfer')"><span class="msi" aria-hidden="true">swap_horiz</span>Transferencia en Bs</button>
         </div>
       <div class="sm:col-span-2">
         <label class="block text-xs font-medium t-muted uppercase mb-1">Cobrar en</label>
@@ -607,14 +627,14 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
       </div>
         </details>
         <div class="sale-confirm-strip bg-accent-soft rounded-xl p-3">
-          <div><p class="text-xs uppercase">Total a cobrar</p>
+          <div class="sale-total-copy"><p class="text-xs uppercase">Total a cobrar</p>
             <h3 id="sale-grand-total" class="text-xl font-semibold">$0.00</h3>
             <p id="sale-grand-total-ves" class="text-xs t-secondary hidden"></p>
           </div>
-          <button type="button" id="confirm-sale-btn" onclick="runSaleAction('sale')" class="btn-primary px-4 py-3 text-sm">Confirmar venta</button>
+          <button type="button" id="confirm-sale-btn" onclick="runSaleAction('sale')" class="btn-primary sale-confirm-button px-4 py-3 text-sm"><span class="msi" aria-hidden="true">save</span><span id="confirm-sale-label">Confirmar venta</span></button>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" id="sale-pending-btn" onclick="runSaleAction('pending')" class="btn-secondary px-3 py-2 text-xs">Guardar pendiente</button>
+        <div class="sale-secondary-actions">
+          <button type="button" id="sale-pending-btn" onclick="runSaleAction('pending')" class="btn-secondary px-3 py-2 text-xs"><span class="msi" aria-hidden="true">bookmark</span>Guardar pendiente</button>
           <button type="button" id="order-submit-btn" onclick="runSaleAction('order')" class="btn-secondary px-3 py-2 text-xs flex items-center gap-1"><span class="msi" style="font-size:16px">pending_actions</span>Pedido preliminar</button>
         </div>
       </div>
@@ -1153,7 +1173,18 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
         <select id="expense-type" class="input"><option value="unclassified">Sin clasificar</option>
           <option value="fixed">Fijo</option><option value="variable">Variable</option></select></div>
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Monto ($)</label>
-        <input type="number" step="0.01" id="expense-amount" required class="input"></div>
+        <input type="number" min="0" step="0.01" id="expense-amount" required class="input" oninput="updateExpenseCashFields('amount')"></div>
+      <fieldset class="space-y-2 border-t b pt-3">
+        <label for="expense-account" class="block text-xs font-medium t-muted uppercase">Cuenta de Caja</label>
+        <select id="expense-account" class="input" onchange="updateExpenseCashFields('account')"></select>
+        <p id="expense-account-hint" class="text-xs t-muted" role="status"></p>
+        <div id="expense-payment-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label class="text-xs t-muted">Fecha de pago<input id="expense-paid-on" class="input" type="date"></label>
+          <label id="expense-paid-amount-field" class="text-xs t-muted"><span id="expense-paid-amount-label">Monto pagado</span>
+            <input id="expense-paid-amount" class="input" type="number" inputmode="decimal" min="0.01" step="0.01">
+          </label>
+        </div>
+      </fieldset>
       <div class="pt-2 flex space-x-3">
         <button type="button" onclick="closeModal('expense-modal')" class="btn-secondary flex-1 py-2.5 text-sm">Cancelar</button>
         <button type="submit" class="btn-primary flex-1 py-2.5 text-sm">Guardar</button>
@@ -2872,7 +2903,7 @@ function updateQuickSaleSummary(){
   const client=appData.clients.find(item=>item.id===cashEl('sale-client').value);
   cashEl('sale-details-summary').textContent=(date===todayIso() ? 'Hoy' : displayDate(date))+' · '+(client?.name || 'Sin cliente');
   cashEl('sale-pending-btn').classList.toggle('hidden',!!editingOrderId || cashEl('sale-status').value==='Pendiente');
-  cashEl('confirm-sale-btn').textContent=cashEl('sale-status').value==='Pendiente' ? 'Guardar venta pendiente' : 'Confirmar venta';
+  cashEl('confirm-sale-label').textContent=cashEl('sale-status').value==='Pendiente' ? 'Guardar venta pendiente' : 'Confirmar venta';
   renderSaleAccount();
 }
 async function runSaleAction(action){
@@ -4429,6 +4460,51 @@ function updateExpensePeriodFields(){
   cashEl('expense-start').required = mode !== 'month';
   cashEl('expense-end').required = mode === 'range';
 }
+let expenseExpectedCashRev = null;
+function expenseExistingMovement(){
+  const id = cashEl('expense-id').value;
+  return id ? cashLink('expense',id) : null;
+}
+function renderExpenseCashAccounts(preferred){
+  const select = cashEl('expense-account');
+  const linked = expenseExistingMovement();
+  if(cashState.ready && expenseExpectedCashRev === null){
+    expenseExpectedCashRev=linked?.rev || 0;
+    if(linked){
+      preferred=linked.legs[0].account;
+      cashEl('expense-paid-on').value=linked.date;
+      cashEl('expense-paid-amount').value=Math.abs(linked.legs[0].amount)/100;
+    }
+  }
+  const previous = preferred ?? select.value;
+  const legacy = !!cashEl('expense-id').value && !linked;
+  select.replaceChildren(new Option(legacy ? 'Sin vincular a Caja' : 'Elige una cuenta',''));
+  for(const account of cashState.accounts) select.add(new Option(account.name+' · '+account.currency,account.id));
+  if(cashState.accounts.some(account=>account.id===previous)) select.value=previous;
+  else if(cashState.accounts.length===1 && !legacy) select.value=cashState.accounts[0].id;
+  cashEl('expense-account-hint').textContent=!cashState.ready ? 'Cargando cuentas de Caja…' :
+    !cashState.accounts.length ? 'Crea una cuenta en Caja para registrar pagos.' :
+    legacy ? 'Elige una cuenta si este gasto todavía no está reflejado en Caja.' :
+    'La fecha de pago es independiente del período del gasto.';
+  updateExpenseCashFields();
+}
+function updateExpenseCashFields(reason){
+  const account = cashState.accounts.find(item=>item.id===cashEl('expense-account').value);
+  const amount = Number(cashEl('expense-amount').value);
+  const paidOn = cashEl('expense-paid-on');
+  const paidAmount = cashEl('expense-paid-amount');
+  const show = !!account && amount > 0;
+  cashEl('expense-payment-fields').classList.toggle('hidden',!show);
+  cashEl('expense-paid-amount-field').classList.toggle('hidden',account?.currency==='USD');
+  cashEl('expense-paid-amount-label').textContent='Monto pagado en '+(account?.currency || '');
+  paidOn.required=show;
+  paidAmount.required=show && account.currency!=='USD';
+  paidAmount.disabled=!paidAmount.required;
+  paidOn.max=todayIso();
+  paidOn.min=account?.opened || '';
+  if(account?.currency==='USD') paidAmount.value=amount || '';
+  else if(reason==='account' || reason==='amount') paidAmount.value='';
+}
 function openExpenseModal(id){
   document.getElementById('expense-form').reset();
   document.getElementById('expense-id').value = id || '';
@@ -4453,13 +4529,18 @@ function openExpenseModal(id){
     const today = new Date();
     populateExpenseMonthYearSelects(today.getFullYear(), today.getMonth()+1);
   }
+  expenseExpectedCashRev=null;
+  const linked = expenseExistingMovement();
+  cashEl('expense-paid-on').value=linked?.date || todayIso();
+  cashEl('expense-paid-amount').value=linked ? Math.abs(linked.legs[0].amount)/100 : '';
+  renderExpenseCashAccounts(linked?.legs[0].account || '');
   updateExpensePeriodFields();
   openModal('expense-modal');
 }
 
 async function handleExpenseSubmit(e){
   e.preventDefault();
-  if(isDoubleSubmit()) return;
+  if(e.currentTarget.querySelector('button[type="submit"]').disabled) return;
   const id = document.getElementById('expense-id').value;
   const year = document.getElementById('expense-year-select').value;
   const monthNum = document.getElementById('expense-month-select').value.padStart(2,'0');
@@ -4480,18 +4561,33 @@ async function handleExpenseSubmit(e){
   }
   const {from,to} = mode === 'month' ? expenseMonthRange(monthValue) : {from:first,to:last};
   const record = {id:id || uid(),dateIso:from,periodType:mode,periodStart:from,periodEnd:to,concept,category,amount,expenseType:document.getElementById('expense-type').value};
-  const linked = id ? cashLink('expense',id) : null;
-  const preserveLink = !!linked && amount === original?.amount;
-  const needsLink = amount > 0 && (!id || (!!linked && !preserveLink));
-  const selection = needsLink ? await chooseCashLink('expense',{total:amount},todayIso(),linked) : null;
-  if(needsLink && !selection) return;
-  if(linked || selection){
-    try{ await window.dbCashExpense(record,selection,linked?.rev || 0,{newExpense:!id,preserveLink}); }
-    catch(error){ cashSaveError(error); return; }
-  }else{
-    appData.expenses = id ? appData.expenses.map(item => item.id === id ? record : item) : [record,...appData.expenses];
-    await saveData();
+  if(!cashCanWrite()) return;
+  const linked = expenseExistingMovement();
+  if(expenseExpectedCashRev !== (linked?.rev || 0)){
+    showAlert('El gasto cambió en Caja. Cierra y vuelve a abrir el formulario.','error');
+    return;
   }
+  const account = cashState.accounts.find(item=>item.id===cashEl('expense-account').value);
+  const needsLink = amount > 0 && (!id || !!linked || !!account);
+  let selection = null;
+  if(needsLink){
+    if(!account){ showAlert('Elige la cuenta de la que salió el pago.','error'); return; }
+    const date = cashEl('expense-paid-on').value;
+    const paid = cashMinor(account.currency==='USD' ? amount : cashEl('expense-paid-amount').value);
+    if(!cashDateValid(date) || date<account.opened || !Number.isSafeInteger(paid) || paid<=0){
+      showAlert('Revisa la fecha y el monto pagado en '+account.currency+'.','error');
+      return;
+    }
+    selection={account:account.id,date,amount:paid};
+  }
+  const preserveLink = !!selection && !!linked && !linked.voided && linked.date===selection.date &&
+    linked.legs[0].account===selection.account && linked.legs[0].amount===-selection.amount && linked.note===concept;
+  const button = e.currentTarget.querySelector('button[type="submit"]');
+  button.disabled=true;
+  try{
+    await window.dbCashExpense(record,selection,expenseExpectedCashRev,{newExpense:!id,preserveLink});
+  }catch(error){ cashSaveError(error); return; }
+  finally{ button.disabled=false; }
   closeModal('expense-modal');
   renderAll();
   showAlert(id ? 'Gasto actualizado' : 'Gasto registrado');
@@ -5283,6 +5379,7 @@ setReportPeriod('monthly');
       cashState.ready = confirmed.size === 2 && !cashState.error;
       renderCash();
       renderSaleAccount();
+      if(!cashEl('expense-modal').classList.contains('hidden')) renderExpenseCashAccounts();
     },() => {
       cashState.ready = false;
       cashState.error = 'No se pudo leer Caja. Revisa la conexión y las reglas de Firestore.';
@@ -5467,6 +5564,7 @@ setReportPeriod('monthly');
       const current = business.expenses || [];
       if(current.some(item => item.id === record.id) === newExpense)
         throw new Error('El gasto cambió. Vuelve a cargar la lista.');
+      if(preserveLink) ensureCashRevision((await tx.get(cashMoveRef('expense_'+record.id))).data(),expectedRev);
       const updateCash = preserveLink ? null : await prepareCashLink(tx,'expense',record.id,selection,expectedRev,record.concept);
       const expenses = newExpense ? [record,...current] :
         current.flatMap(item => item.id !== record.id ? [item] : remove ? [] : [record]);
