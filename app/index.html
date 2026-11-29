@@ -328,6 +328,46 @@ html.dark .stock-add-batch {color:var(--bg)}
  .stock-adjust {grid-column:2;grid-row:1/4;gap:.25rem}
  .stock-adjust .sale-icon-button {min-width:36px;min-height:36px}
 }
+/* Catálogo y costos */
+.catalog-header,.catalog-filters {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.catalog-header {justify-content:space-between}
+.catalog-new {display:flex;align-items:center;justify-content:center;gap:.35rem;padding:.55rem .9rem;min-height:42px}
+html.dark .catalog-new {color:var(--bg)}
+.catalog-filters > select {width:auto;max-width:100%}
+.catalog-fabrics {padding:.75rem 1rem}
+.catalog-fabrics summary {display:flex;gap:.55rem;align-items:center;cursor:pointer}
+.catalog-fabric-chevron {margin-inline-start:auto}
+.catalog-fabrics[open] .catalog-fabric-chevron {transform:rotate(180deg)}
+.catalog-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:.75rem;align-items:start}
+.catalog-card {display:grid;gap:.6rem;padding:.75rem;min-width:0}
+.catalog-photo {position:relative;display:grid;place-items:center;background:var(--surface-alt);border-radius:9px;aspect-ratio:4/3;overflow:hidden}
+.catalog-photo img {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.catalog-info {min-width:0;overflow-wrap:anywhere}
+.catalog-meta,.catalog-actions {display:flex;flex-wrap:wrap;gap:.35rem .55rem;align-items:center}
+.catalog-meta {font-size:.7rem;color:var(--text-muted);margin-top:.25rem}
+.catalog-meta > span {display:inline-flex;align-items:center;gap:.25rem}
+.catalog-swatch {display:inline-block;width:.85rem;height:.85rem;border:1px solid var(--border);border-radius:4px;flex:none}
+.catalog-color-picker {display:flex;align-items:center;gap:.35rem;margin-top:.25rem}
+.catalog-color-picker .input {min-width:0}
+.catalog-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;padding-top:.45rem;margin-top:.35rem;border-top:1px solid var(--border);font-size:.75rem}
+.catalog-cost-lines {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .5rem;margin:0;padding:.5rem .6rem;background:var(--surface-alt);border-radius:7px;font-size:.75rem;color:var(--text-secondary)}
+.catalog-cost-lines dd {margin:0;text-align:right}
+.catalog-breakdown-mobile {display:none}
+.catalog-actions {justify-content:flex-end}
+@media(max-width:639px){
+ .catalog-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+ .catalog-filters .stock-search {grid-column:1/-1}
+ .catalog-filters > select {width:100%}
+ .catalog-new {width:100%}
+ .catalog-grid {grid-template-columns:minmax(0,1fr)}
+ .catalog-card {grid-template-columns:68px minmax(0,1fr)}
+ .catalog-photo {aspect-ratio:1;align-self:start}
+ .catalog-breakdown-mobile {display:block;grid-column:1/-1;font-size:.75rem}
+ .catalog-breakdown-mobile summary {cursor:pointer;color:var(--text-secondary)}
+ .catalog-breakdown-mobile[open] .catalog-cost-lines {margin-top:.35rem}
+ .catalog-breakdown-desktop {display:none}
+ .catalog-actions {grid-column:1/-1}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -702,21 +742,31 @@ html.dark .stock-add-batch {color:var(--bg)}
   </div>
 </section>
 
-<section id="tab-products" class="hidden space-y-6">
-  <div class="card p-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-base font-medium t-primary flex items-center gap-2"><span class="msi accent">texture</span>Tipos de tela</h2>
-      <button onclick="openFabricModal()" class="btn-secondary text-xs px-3.5 py-2 flex items-center gap-1.5"><span class="msi" style="font-size:16px">add</span>Nueva tela</button>
-    </div>
-    <div class="space-y-2" id="fabrics-list"></div>
+<section id="tab-products" class="hidden space-y-4">
+  <div class="catalog-header">
+    <h2 class="text-base font-medium flex items-center gap-2"><span class="msi accent" aria-hidden="true">category</span>Catálogo y costos</h2>
+    <button type="button" onclick="openProductModal()" class="btn-primary catalog-new"><span class="msi" aria-hidden="true">add</span>Nuevo producto</button>
   </div>
-  <div class="card p-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-base font-medium t-primary flex items-center gap-2"><span class="msi accent">category</span>Catálogo y costos</h2>
-      <button onclick="openProductModal()" class="btn-primary text-xs px-3.5 py-2 flex items-center gap-1.5"><span class="msi" style="font-size:16px">add</span>Nuevo producto</button>
+  <div class="catalog-filters">
+    <div class="stock-search"><span class="msi accent" aria-hidden="true">search</span>
+      <input id="catalog-search" type="search" class="input" aria-label="Buscar producto por nombre, SKU o color" placeholder="Buscar producto o SKU…" oninput="renderProductsGrid()">
     </div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="products-grid"></div>
+    <select id="catalog-availability" class="input" aria-label="Disponibilidad" onchange="renderProductsGrid()">
+      <option value="all">Disponibilidad</option><option value="available">Disponibles</option><option value="low">Stock bajo</option><option value="empty">Agotados</option>
+    </select>
+    <select id="catalog-sort" class="input" aria-label="Ordenar productos" onchange="renderProductsGrid()">
+      <option value="default">Ordenar por</option><option value="name">Nombre</option><option value="price">Precio menor primero</option><option value="profit">Mayor ganancia unitaria</option>
+    </select>
   </div>
+  <details class="card catalog-fabrics">
+    <summary><span class="msi accent" aria-hidden="true">texture</span>Tipos de tela <span id="catalog-fabric-count" class="t-muted text-xs"></span><span class="msi catalog-fabric-chevron" aria-hidden="true">expand_more</span></summary>
+    <div class="space-y-2 pt-3">
+      <button type="button" onclick="openFabricModal()" class="btn-secondary px-3 py-2 text-xs">Nueva tela</button>
+      <div class="space-y-2" id="fabrics-list"></div>
+    </div>
+  </details>
+  <div id="products-grid" class="catalog-grid"></div>
+  <p id="catalog-empty" class="t-muted text-sm" role="status" hidden>No hay productos que coincidan con los filtros.</p>
 </section>
 
 <section id="tab-inventory" class="hidden space-y-6">
@@ -1104,6 +1154,33 @@ html.dark .stock-add-batch {color:var(--bg)}
       <input type="hidden" id="prod-index">
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Nombre</label>
         <input type="text" id="prod-name" placeholder="Ej. Colita de Satén" required class="input"></div>
+      <div>
+        <label for="prod-sku" class="block text-xs font-medium t-muted uppercase mb-1">SKU</label>
+        <div class="flex items-center gap-2">
+          <input id="prod-sku" type="text" maxlength="48" class="input min-w-0" placeholder="Ej. GOR-REV-NEG" autocapitalize="characters" autocomplete="off">
+          <button type="button" class="btn-secondary px-3 py-2 text-sm" onclick="suggestProductSku()">Sugerir</button>
+        </div>
+        <p class="text-xs t-muted mt-1">Código interno único. Opcional para productos existentes.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-xs t-muted">Color principal
+          <span class="catalog-color-picker"><i id="prod-primary-color-swatch" class="catalog-swatch" aria-hidden="true"></i>
+            <select id="prod-primary-color" class="input" onchange="changeProductColor(this)"></select></span>
+        </label>
+        <label class="text-xs t-muted">Segundo color (opcional)
+          <span class="catalog-color-picker"><i id="prod-secondary-color-swatch" class="catalog-swatch" aria-hidden="true"></i>
+            <select id="prod-secondary-color" class="input" onchange="changeProductColor(this)"></select></span>
+        </label>
+      </div>
+      <div id="prod-color-editor" class="hidden surface-alt p-3 rounded-xl space-y-2">
+        <label class="block text-xs t-muted">Nombre del color<input id="prod-color-name" class="input" type="text" maxlength="40" placeholder="Ej. Azul petróleo" onkeydown="if(event.key==='Enter'){event.preventDefault();addProductColor()}"></label>
+        <label class="flex items-center gap-2 text-xs t-muted">Muestra<input id="prod-color-hex" type="color"></label>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-secondary px-3 py-2 text-xs" onclick="cancelProductColor()">Cancelar color</button>
+          <button type="button" class="btn-primary px-3 py-2 text-xs" onclick="addProductColor()">Añadir color</button>
+        </div>
+        <p class="text-xs t-muted">El color se añade a la lista al guardar el producto.</p>
+      </div>
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Foto (URL, opcional)</label>
         <input type="text" id="prod-photo" placeholder="https://..." class="input"></div>
       <div class="grid grid-cols-2 gap-3">
@@ -2924,7 +3001,7 @@ function renderSaleSearch(){
   const terms=productSearchKey(cashEl('sale-search').value).trim().split(/\s+/).filter(Boolean);
   results.replaceChildren();
   if(!terms.length) return;
-  const products=appData.products.filter(p=>terms.every(term=>productSearchKey(p.name).includes(term))).slice(0,8);
+  const products=appData.products.filter(p=>terms.every(term=>productSearchText(p).includes(term))).slice(0,8);
   if(!products.length){ results.append(cashText('No se encontraron productos.')); return; }
   for(const product of products){
     const row=cashRow(results);
@@ -2932,7 +3009,7 @@ function renderSaleSearch(){
     info.className='sale-product-info';
     appendProductPhoto(info,product);
     const description=document.createElement('div');
-    description.append(cashText(product.name));
+    description.append(cashText(product.name+(product.sku ? ' · '+product.sku : '')));
     const stock=cashText(product.stock+' en stock · '+fmt(product.price));
     stock.className='block text-xs t-muted';
     description.append(stock);
@@ -4246,45 +4323,193 @@ async function deleteOrder(id){
   showAlert('Pedido eliminado y stock devuelto','error');
 }
 
+const defaultProductColors = [
+  ['negro','Negro','#24211F'],['blanco','Blanco','#F7F3EA'],['arena','Arena','#F3E9D4'],
+  ['beige','Beige','#D5B79D'],['marron','Marrón','#7A4A28'],['rojo','Rojo','#B9393F'],
+  ['rosado','Rosado','#E69AB4'],['azul','Azul','#31569C'],['verde','Verde','#468562'],
+  ['morado','Morado','#765190'],['sol','Sol','#E8672E'],['mar','Mar','#1E9E9E']
+].map(([id,name,hex])=>({id,name,hex}));
+let pendingProductColors=[];
+let activeProductColorField=null;
+function productColors(){
+  return [...defaultProductColors,...(appData.productColors || []),...pendingProductColors];
+}
+function productSearchText(product){
+  const names=productColors().filter(color=>[product.primaryColor,product.secondaryColor].includes(color.id)).map(color=>color.name);
+  return productSearchKey([product.name,product.sku || '',product.sku?.replace(/-/g,' ') || '',...names].join(' '));
+}
+function setProductColorOptions(primary='',secondary=''){
+  const colors=productColors();
+  for(const [id,selected] of [['prod-primary-color',primary],['prod-secondary-color',secondary]]){
+    const select=cashEl(id);
+    for(const old of [...select.options]) old.remove();
+    select.add(new Option('Sin color',''));
+    for(const color of colors) select.add(new Option(color.name,color.id));
+    select.add(new Option('Agregar color…','__add'));
+    select.value=colors.some(color=>color.id===selected) ? selected : '';
+    updateProductSwatch(select);
+  }
+}
+function updateProductSwatch(select){
+  const color=productColors().find(item=>item.id===select.value);
+  const swatch=cashEl(select.id+'-swatch');
+  swatch.style.backgroundColor=color?.hex || '';
+  select.dataset.savedColor=select.value;
+}
+function changeProductColor(select){
+  if(select.value!=='__add'){ updateProductSwatch(select); return; }
+  select.value=select.dataset.savedColor || '';
+  activeProductColorField=select.id;
+  cashEl('prod-color-name').value='';
+  cashEl('prod-color-hex').value='#7a4a28';
+  cashEl('prod-color-editor').classList.remove('hidden');
+  cashEl('prod-color-name').focus();
+}
+function cancelProductColor(){
+  cashEl('prod-color-editor').classList.add('hidden');
+  activeProductColorField=null;
+}
+function addProductColor(){
+  if(!activeProductColorField) return;
+  const name=cashEl('prod-color-name').value.trim();
+  if(!name){ showAlert('Escribe un nombre para el color.','error'); return; }
+  const field=activeProductColorField;
+  let color=productColors().find(item=>productSearchKey(item.name)===productSearchKey(name));
+  if(!color){
+    color={id:'color_'+uid(),name,hex:cashEl('prod-color-hex').value};
+    pendingProductColors.push(color);
+  }
+  const primary=field==='prod-primary-color' ? color.id : cashEl('prod-primary-color').value;
+  const secondary=field==='prod-secondary-color' ? color.id : cashEl('prod-secondary-color').value;
+  setProductColorOptions(primary,secondary);
+  cancelProductColor();
+  cashEl(field).focus();
+}
+function normalizeProductSku(value){
+  return productSearchKey(value.trim()).toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+}
+function productSkuInUse(sku,id){
+  return appData.products.some(product=>product.id!==id && normalizeProductSku(product.sku || '')===sku);
+}
+function suggestProductSku(){
+  const name=normalizeProductSku(cashEl('prod-name').value).split('-').filter(Boolean);
+  const selected=[cashEl('prod-primary-color').value,cashEl('prod-secondary-color').value];
+  const colors=selected.map(id=>productColors().find(color=>color.id===id)).filter(Boolean)
+    .flatMap(color=>normalizeProductSku(color.name).split('-'));
+  if(!name.length){ cashEl('prod-name').focus(); return; }
+  const base=[...new Set([...name.slice(0,colors.length ? 2 : 4),...colors])].map(word=>word.slice(0,3)).join('-');
+  let suggestion=base;
+  for(let suffix=2;productSkuInUse(suggestion,cashEl('prod-index').value);suffix++) suggestion=base+'-'+suffix;
+  cashEl('prod-sku').value=suggestion;
+}
+function catalogProductPhoto(product){
+  const frame=document.createElement('div');
+  frame.className='catalog-photo';
+  const fallback=cashText('image');
+  fallback.className='msi t-muted';
+  fallback.setAttribute('aria-hidden','true');
+  frame.append(fallback);
+  if(product.photo){
+    const photo=document.createElement('img');
+    photo.src=product.photo;
+    photo.alt='';
+    photo.loading='lazy';
+    photo.onload=()=>{ fallback.hidden=true; photo.style.opacity=''; };
+    photo.onerror=()=>photo.remove();
+    photo.style.opacity='0';
+    frame.append(photo);
+  }
+  return frame;
+}
+function catalogCostBreakdown(product){
+  const rows=document.createElement('dl');
+  rows.className='catalog-cost-lines';
+  const fabric=appData.fabrics.find(item=>item.id===product.fabricId);
+  const fabricText=fabric ? 'Tela · '+fabric.name+' ('+(product.fabricMeters ?? 0)+' m)' : 'Tela';
+  for(const [label,value] of [[fabricText,getFabricCost(product)],['Insumos',product.extras],['Mano de obra',product.labor]]){
+    const term=document.createElement('dt');
+    term.textContent=label;
+    const detail=document.createElement('dd');
+    detail.textContent=fmt(value || 0);
+    rows.append(term,detail);
+  }
+  return rows;
+}
 function renderProductsGrid(){
-  const grid = document.getElementById('products-grid');
-  grid.innerHTML='';
-  appData.products.forEach(p=>{
-    const cost = getCost(p);
-    const margin = p.price - cost;
-    const fabricName = appData.fabrics.find(f=>f.id===p.fabricId)?.name || 'Tela';
-    const low = p.stock <= (p.lowStock ?? appData.settings.lowStockDefault);
-    const photoHtml = p.photo
-      ? `<img src="${p.photo}" alt="${p.name}" class="w-full h-32 object-cover rounded-xl mb-3 bg-surface" onerror="this.onerror=null; this.replaceWith(Object.assign(document.createElement('div'), {className:'w-full h-32 rounded-xl mb-3 flex items-center justify-center bg-surface t-muted text-xs', innerText:'No se pudo cargar la imagen'}));">`
-      : `<div class="w-full h-32 rounded-xl mb-3 flex items-center justify-center bg-surface"><span class="msi t-muted" style="font-size:32px">image</span></div>`;
-    grid.innerHTML += `<div class="surface-alt p-4 rounded-2xl flex flex-col justify-between space-y-3 anim-item">
-      <div>
-        ${photoHtml}
-        <div class="flex justify-between items-start gap-2">
-          <h4 class="font-medium text-sm">${p.name}</h4>
-          <span class="${low?'bg-danger-soft':'bg-accent-soft'} text-xs font-medium px-2.5 py-1 rounded-full whitespace-nowrap">Stock: ${p.stock}</span>
-        </div>
-        <div class="mt-3 grid grid-cols-2 gap-2 text-xs t-secondary bg-surface p-3 rounded-xl border b">
-          <div>${fabricName} (${(p.fabricMeters!=null?p.fabricMeters:0)}m): <span class="font-medium t-primary">${fmt(getFabricCost(p))}</span></div>
-          <div>Insumos: <span class="font-medium t-primary">${fmt(p.extras)}</span></div>
-          <div>Mano de obra: <span class="font-medium t-primary">${fmt(p.labor)}</span></div>
-          <div>Costo total: <span class="font-medium" style="color:var(--danger)">${fmt(cost)}</span></div>
-        </div>
-      </div>
-      <div class="flex justify-between items-center pt-2 border-t b">
-        <div>
-          <span class="text-xs t-muted">Precio venta:</span>
-          <span class="font-medium text-sm">${fmt(p.price)}</span>
-          <span class="text-xs block" style="color:var(--success)">Ganancia: +${fmt(margin)}</span>
-        </div>
-        <div class="space-x-1">
-          <button onclick="openProductModal('${p.id}')" class="btn-secondary p-2 text-xs"><span class="msi" style="font-size:15px">edit</span></button>
-          <button onclick="duplicateProduct('${p.id}')" class="btn-secondary p-2 text-xs"><span class="msi" style="font-size:15px">content_copy</span></button>
-          <button onclick="deleteProduct('${p.id}')" class="btn-secondary p-2 text-xs" style="color:var(--danger)"><span class="msi" style="font-size:15px">delete</span></button>
-        </div>
-      </div>
-    </div>`;
+  const grid=cashEl('products-grid');
+  const openProducts=new Set([...grid.querySelectorAll('details[open]')].map(el=>el.dataset.product));
+  grid.replaceChildren();
+  const terms=productSearchKey(cashEl('catalog-search').value).trim().split(/\s+/).filter(Boolean);
+  const filter=cashEl('catalog-availability').value;
+  const sort=cashEl('catalog-sort').value;
+  const products=appData.products.filter(product=>{
+    const matches=productSearchText(product);
+    return (filter==='all' || filter===stockState(product)) && terms.every(term=>matches.includes(term));
   });
+  if(sort==='name') products.sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  if(sort==='price') products.sort((a,b)=>a.price-b.price);
+  if(sort==='profit') products.sort((a,b)=>(b.price-getCost(b))-(a.price-getCost(a)));
+  cashEl('catalog-empty').hidden=products.length>0;
+  const colors=productColors();
+  for(const product of products){
+    const state=stockState(product), cost=getCost(product), profit=product.price-cost;
+    const card=document.createElement('article');
+    card.className='card catalog-card';
+    card.append(catalogProductPhoto(product));
+    const info=document.createElement('div');
+    info.className='catalog-info';
+    const title=document.createElement('h3');
+    title.className='font-medium';
+    title.textContent=product.name;
+    const badge=cashText(state==='empty' ? 'Agotado' : state==='low' ? 'Stock bajo · '+product.stock : product.stock+' disponibles');
+    badge.className='stock-badge';
+    badge.dataset.state=state;
+    info.append(title,badge);
+    const metadata=document.createElement('div');
+    metadata.className='catalog-meta';
+    if(product.sku) metadata.append(cashText(product.sku));
+    for(const id of [product.primaryColor,product.secondaryColor]){
+      const color=colors.find(item=>item.id===id);
+      if(!color) continue;
+      const label=document.createElement('span');
+      const sample=document.createElement('i');
+      sample.className='catalog-swatch';
+      sample.style.backgroundColor=color.hex;
+      label.append(sample,cashText(color.name));
+      metadata.append(label);
+    }
+    if(metadata.children.length) info.append(metadata);
+    const metrics=document.createElement('div');
+    metrics.className='catalog-metrics';
+    for(const [label,value] of [['Precio',product.price],['Costo',cost],['Ganancia unitaria',profit]]){
+      const cell=document.createElement('div');
+      const heading=cashText(label);
+      heading.className='block t-muted';
+      const amount=document.createElement('strong');
+      amount.textContent=fmt(value);
+      if(label==='Ganancia unitaria') amount.style.color=profit<0 ? 'var(--danger)' : 'var(--success)';
+      cell.append(heading,amount);
+      metrics.append(cell);
+    }
+    info.append(metrics);
+    const desktop=document.createElement('div');
+    desktop.className='catalog-breakdown-desktop';
+    desktop.append(catalogCostBreakdown(product));
+    const mobile=document.createElement('details');
+    mobile.className='catalog-breakdown-mobile';
+    mobile.dataset.product=product.id;
+    mobile.open=openProducts.has(product.id);
+    const summary=document.createElement('summary');
+    summary.textContent='Ver desglose';
+    mobile.append(summary,catalogCostBreakdown(product));
+    const actions=document.createElement('div');
+    actions.className='catalog-actions';
+    actions.append(saleActionButton('Editar '+product.name,'edit',()=>openProductModal(product.id)),
+      saleActionButton('Duplicar '+product.name,'content_copy',()=>duplicateProduct(product.id)),
+      saleActionButton('Eliminar '+product.name,'delete',()=>deleteProduct(product.id)));
+    card.append(info,desktop,mobile,actions);
+    grid.append(card);
+  }
 }
 
 let stockFilter = 'all';
@@ -4310,7 +4535,7 @@ function renderInventoryList(){
     low+=Number(state==='low');
     empty+=Number(state==='empty');
     if(stockFilter!=='all' && stockFilter!==state) continue;
-    const name=productSearchKey(product.name);
+    const name=productSearchText(product);
     if(terms.every(term=>name.includes(term))) rows.push([product,state]);
   }
   document.getElementById('stock-total-units').textContent=units;
@@ -4342,6 +4567,11 @@ function renderInventoryList(){
     name.className='font-medium';
     info.append(name);
 
+    if(product.sku){
+      const sku=cashText(product.sku);
+      sku.className='text-xs t-muted block';
+      name.append(sku);
+    }
     const cost=makeCell('stock-cost t-muted');
     cost.textContent=fmt(getCost(product));
 
@@ -4375,6 +4605,7 @@ async function updateStock(id, change){
 function renderFabricsList(){
   const list = document.getElementById('fabrics-list');
   if(!list) return;
+  cashEl('catalog-fabric-count').textContent=appData.fabrics.length+' '+(appData.fabrics.length===1 ? 'tela' : 'telas');
   if(appData.fabrics.length===0){ list.innerHTML = '<p class="text-sm t-muted">No hay tipos de tela cargados.</p>'; return; }
   list.innerHTML = appData.fabrics.map(f=>{
     const usedBy = appData.products.filter(p=>p.fabricId===f.id).length;
@@ -4443,6 +4674,12 @@ function duplicateProduct(id){
 
 function openProductModal(id=null, duplicateFrom=null){
   document.getElementById('product-form').reset();
+  pendingProductColors=[];
+  cancelProductColor();
+  const saved=id ? appData.products.find(product=>product.id===id) : duplicateFrom;
+  if(id && !saved) return;
+  cashEl('prod-sku').value=id ? saved.sku || '' : '';
+  setProductColorOptions(saved?.primaryColor,saved?.secondaryColor);
   const fabricSel = document.getElementById('prod-fabric-type');
   fabricSel.innerHTML = appData.fabrics.map(f=>`<option value="${f.id}">${f.name} (${fmt(f.pricePerMeter)}/m)</option>`).join('');
   if(id){
@@ -4492,11 +4729,22 @@ function updateFabricCostPreview(){
 
 async function handleProductSubmit(e){
   e.preventDefault();
+  const id = cashEl('prod-index').value;
+  if(!dataLoadSafe){ showAlert('Espera a que termine de cargar el catálogo.','error'); return; }
+  const sku=normalizeProductSku(cashEl('prod-sku').value);
+  if(!id && !sku){ showAlert('Escribe un SKU o usa Sugerir.','error'); cashEl('prod-sku').focus(); return; }
+  if(cashEl('prod-sku').value.trim() && !sku){ showAlert('Escribe un SKU con letras o números.','error'); return; }
+  if(sku && productSkuInUse(sku,id)){ showAlert('Ya existe un producto con ese SKU.','error'); cashEl('prod-sku').focus(); return; }
+  const primaryColor=cashEl('prod-primary-color').value;
+  const secondaryColor=cashEl('prod-secondary-color').value;
+  if(secondaryColor && (!primaryColor || primaryColor===secondaryColor)){
+    showAlert('Elige un color principal y un segundo color distinto.','error'); return;
+  }
   if(isDoubleSubmit()) return;
-  const id = document.getElementById('prod-index').value;
   const product = {
     id: id || uid(),
     name: document.getElementById('prod-name').value,
+    sku, primaryColor, secondaryColor,
     photo: document.getElementById('prod-photo').value,
     fabricId: document.getElementById('prod-fabric-type').value,
     fabricMeters: parseFloat(document.getElementById('prod-fabric-meters').value),
@@ -4506,8 +4754,14 @@ async function handleProductSubmit(e){
     stock: parseInt(document.getElementById('prod-stock').value),
     lowStock: parseInt(document.getElementById('prod-lowstock').value)
   };
-  if(id){ const idx = appData.products.findIndex(x=>x.id===id); appData.products[idx]=product; showAlert('Producto actualizado'); }
-  else { appData.products.push(product); showAlert('Producto agregado'); }
+  if(id){
+    const index=appData.products.findIndex(item=>item.id===id);
+    if(index<0){ showAlert('El producto ya no está en el catálogo.','error'); return; }
+    appData.products[index]={...appData.products[index],...product};
+  } else appData.products.push(product);
+  if(pendingProductColors.length) appData.productColors=[...(appData.productColors || []),...pendingProductColors];
+  pendingProductColors=[];
+  showAlert(id ? 'Producto actualizado' : 'Producto agregado');
   await saveData();
   closeModal('product-modal');
   renderAll();
