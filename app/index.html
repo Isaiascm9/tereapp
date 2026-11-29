@@ -243,7 +243,7 @@ input[type="month"].input, input[type="date"].input{min-width:0;}
 /* Venta rápida */
 .quick-sale-grid {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
 .sale-product-info {display:flex;align-items:center;gap:.6rem;min-width:0;overflow-wrap:anywhere}
-.sale-product-photo {width:42px;height:42px;object-fit:cover;border-radius:.45rem;flex:none}
+.product-thumbnail {width:42px;height:42px;object-fit:cover;border-radius:.45rem;flex:none}
 .sale-product-controls {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
 .sale-icon-button {min-width:34px;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
 .sale-icon-button .msi {font-size:18px}
@@ -282,6 +282,51 @@ html.dark .sale-confirm-button {color:var(--bg)}
  .sale-total-copy > p:first-child {width:100%}
  #tab-sales.sale-dock-active .sale-confirm-strip:has(#confirm-sale-btn.hidden) {position:static}
  body:has(#tab-sales:not(.hidden)) .fab {display:none}
+}
+/* Control de stock */
+.stock-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+.stock-summary-item {display:flex;align-items:center;gap:.65rem;padding:.8rem 1rem;min-width:0}
+.stock-summary-item strong {display:block;font-size:1.35rem;line-height:1.15}
+.stock-summary-item div span {display:block;color:var(--text-muted);font-size:.75rem;line-height:1.25}
+.stock-low-icon {color:var(--warning)}
+.stock-empty-icon {color:var(--danger)}
+.stock-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem}
+.stock-search {display:flex;align-items:center;gap:.5rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:0 .6rem;flex:1 1 210px;min-width:0}
+.stock-search:focus-within {border-color:var(--accent)}
+.stock-search .input {border:0;background:transparent;outline:0;box-shadow:none;padding-inline:0}
+.stock-filters {display:flex;gap:.35rem}
+.stock-filters button {padding:.45rem .65rem;border:1px solid var(--border);border-radius:9px;color:var(--text-primary);font-size:.8rem;white-space:nowrap}
+.stock-filters button[aria-pressed="true"] {background:var(--accent-bg);border-color:var(--accent)}
+.stock-add-batch {display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.55rem .9rem;white-space:nowrap;min-height:42px}
+html.dark .stock-add-batch {color:var(--bg)}
+.stock-table {background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.stock-row {display:grid;grid-template-columns:minmax(0,2.8fr) minmax(85px,1fr) minmax(95px,1fr) minmax(105px,.8fr);align-items:center;gap:.6rem;padding:.5rem .8rem;font-size:.85rem}
+.stock-row + .stock-row {border-top:1px solid var(--border)}
+.stock-header {background:var(--surface-alt);color:var(--text-secondary);font-size:.75rem;font-weight:600}
+.stock-header > :last-child {text-align:center}
+.stock-product {display:flex;align-items:center;gap:.55rem;min-width:0;overflow-wrap:anywhere}
+.stock-photo-fallback {width:42px;height:42px;display:grid;place-items:center;border-radius:7px;background:var(--surface-alt);color:var(--text-muted);flex:none}
+.stock-badge {display:inline-block;border-radius:7px;padding:.25rem .43rem;font-size:.7rem;white-space:nowrap;background:var(--surface-alt);color:var(--text-secondary)}
+.stock-badge[data-state="low"] {background:var(--warning-bg);color:var(--warning)}
+.stock-badge[data-state="empty"] {background:var(--danger-bg);color:var(--danger)}
+.stock-adjust {display:flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap}
+.stock-adjust button:disabled {opacity:.4}
+.stock-qty {text-align:center;min-width:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:639px){
+ .stock-summary-item {padding:.55rem .2rem;flex-direction:column;justify-content:center;text-align:center;gap:.25rem}
+ .stock-summary-item div span {font-size:.68rem}
+ .stock-toolbar {display:grid;gap:.5rem}
+ .stock-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stock-filters button {padding-inline:.15rem}
+ .stock-table {background:transparent;border:0;overflow:visible}
+ #inventory-list {display:grid;gap:.45rem}
+ .stock-header {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .stock-row:not(.stock-header) {grid-template-columns:minmax(0,1fr) auto;gap:.2rem .5rem;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:.6rem}
+ .stock-product {grid-column:1;grid-row:1}
+ .stock-cost {grid-column:1;grid-row:2;font-size:.72rem}
+ .stock-status {grid-column:1;grid-row:3}
+ .stock-adjust {grid-column:2;grid-row:1/4;gap:.25rem}
+ .stock-adjust .sale-icon-button {min-width:36px;min-height:36px}
 }
 </style>
 </head>
@@ -675,13 +720,31 @@ html.dark .sale-confirm-button {color:var(--bg)}
 </section>
 
 <section id="tab-inventory" class="hidden space-y-6">
-  <div class="card p-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-base font-medium t-primary flex items-center gap-2"><span class="msi accent">inventory_2</span>Control de stock</h2>
-      <button onclick="openBatchModal()" class="btn-secondary text-xs px-3.5 py-2 flex items-center gap-1.5"><span class="msi" style="font-size:16px">precision_manufacturing</span>Registrar lote de producción</button>
-    </div>
-    <div class="space-y-3" id="inventory-list"></div>
+  <div class="stock-summary">
+    <div class="card stock-summary-item"><span class="msi accent" aria-hidden="true">inventory_2</span><div><strong id="stock-total-units">0</strong><span>Unidades en stock</span></div></div>
+    <div class="card stock-summary-item"><span class="msi stock-low-icon" aria-hidden="true">warning</span><div><strong id="stock-low-count">0</strong><span>Con stock bajo</span></div></div>
+    <div class="card stock-summary-item"><span class="msi stock-empty-icon" aria-hidden="true">block</span><div><strong id="stock-empty-count">0</strong><span>Agotados</span></div></div>
   </div>
+  <div class="stock-toolbar">
+    <div class="stock-search">
+      <span class="msi accent" aria-hidden="true">search</span>
+      <input type="search" id="stock-search" class="input" aria-label="Buscar producto" placeholder="Buscar producto…" oninput="renderInventoryList()">
+    </div>
+    <div class="stock-filters" role="group" aria-label="Filtrar por disponibilidad">
+      <button type="button" data-stock-filter="all" onclick="setStockFilter('all')">Todos</button>
+      <button type="button" data-stock-filter="low" onclick="setStockFilter('low')">Stock bajo</button>
+      <button type="button" data-stock-filter="empty" onclick="setStockFilter('empty')">Agotados</button>
+    </div>
+    <button type="button" onclick="openBatchModal()" class="btn-primary stock-add-batch"><span class="msi" aria-hidden="true">add</span>Registrar lote</button>
+  </div>
+  <div class="stock-table" role="table" aria-label="Control de stock">
+    <div class="stock-row stock-header" role="row">
+      <span role="columnheader">Producto</span><span role="columnheader">Costo unitario</span>
+      <span role="columnheader">Estado</span><span role="columnheader">Stock</span>
+    </div>
+    <div id="inventory-list" role="rowgroup"></div>
+  </div>
+  <p id="stock-empty-message" class="text-sm t-muted" role="status" hidden>No hay productos que coincidan con los filtros.</p>
   <div class="card p-6">
     <h3 class="text-sm font-medium t-secondary mb-3">Lotes de producción registrados</h3>
     <div class="overflow-x-auto">
@@ -2830,7 +2893,7 @@ function setSalePayment(method){
   cashEl('sale-other-details').open=!!method && !standard;
 }
 
-function saleSearchKey(text){
+function productSearchKey(text){
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 }
 function saleActionButton(label,icon,handler){
@@ -2846,10 +2909,10 @@ function saleActionButton(label,icon,handler){
   button.onclick=handler;
   return button;
 }
-function appendSalePhoto(container,product){
+function appendProductPhoto(container,product){
   if(!product?.photo) return;
   const photo=document.createElement('img');
-  photo.className='sale-product-photo';
+  photo.className='product-thumbnail';
   photo.src=product.photo;
   photo.alt='';
   photo.loading='lazy';
@@ -2858,16 +2921,16 @@ function appendSalePhoto(container,product){
 }
 function renderSaleSearch(){
   const results=cashEl('sale-search-results');
-  const terms=saleSearchKey(cashEl('sale-search').value).trim().split(/\s+/).filter(Boolean);
+  const terms=productSearchKey(cashEl('sale-search').value).trim().split(/\s+/).filter(Boolean);
   results.replaceChildren();
   if(!terms.length) return;
-  const products=appData.products.filter(p=>terms.every(term=>saleSearchKey(p.name).includes(term))).slice(0,8);
+  const products=appData.products.filter(p=>terms.every(term=>productSearchKey(p.name).includes(term))).slice(0,8);
   if(!products.length){ results.append(cashText('No se encontraron productos.')); return; }
   for(const product of products){
     const row=cashRow(results);
     const info=document.createElement('div');
     info.className='sale-product-info';
-    appendSalePhoto(info,product);
+    appendProductPhoto(info,product);
     const description=document.createElement('div');
     description.append(cashText(product.name));
     const stock=cashText(product.stock+' en stock · '+fmt(product.price));
@@ -2913,7 +2976,7 @@ function renderSalesItemRows(){
     const row=cashRow(container);
     const info=document.createElement('div');
     info.className='sale-product-info';
-    appendSalePhoto(info,product);
+    appendProductPhoto(info,product);
     info.append(cashText(product?.name || 'Producto fuera del catálogo'));
     const controls=document.createElement('div');
     controls.className='sale-product-controls';
@@ -4224,27 +4287,86 @@ function renderProductsGrid(){
   });
 }
 
+let stockFilter = 'all';
+const stockStateLabels = {available:'Disponible',low:'Stock bajo',empty:'Agotado'};
+function stockState(product){
+  if(product.stock<=0) return 'empty';
+  return product.stock <= (product.lowStock ?? appData.settings.lowStockDefault) ? 'low' : 'available';
+}
+function setStockFilter(filter){
+  stockFilter=filter;
+  renderInventoryList();
+}
 function renderInventoryList(){
-  const list = document.getElementById('inventory-list');
-  list.innerHTML='';
-  appData.products.forEach(p=>{
-    const low = p.stock <= (p.lowStock ?? appData.settings.lowStockDefault);
-    list.innerHTML += `<div class="flex items-center justify-between surface-alt p-4 rounded-2xl anim-item">
-      <div>
-        <h4 class="font-medium text-sm flex items-center gap-1.5">${p.name} ${low?'<span class="msi" style="font-size:16px;color:var(--danger)">warning</span>':''}</h4>
-        <p class="text-xs t-muted">Costo unitario: ${fmt(getCost(p))}</p>
-      </div>
-      <div class="flex items-center space-x-3">
-        <button onclick="updateStock('${p.id}',-1)" class="btn-secondary w-8 h-8 rounded-xl">-</button>
-        <span class="font-medium w-6 text-center">${p.stock}</span>
-        <button onclick="updateStock('${p.id}',1)" class="btn-secondary w-8 h-8 rounded-xl accent">+</button>
-      </div>
-    </div>`;
-  });
+  const list=document.getElementById('inventory-list');
+  const filters=document.querySelectorAll('[data-stock-filter]');
+  for(const button of filters) button.setAttribute('aria-pressed',String(button.dataset.stockFilter===stockFilter));
+  let units=0,low=0,empty=0;
+  const terms=productSearchKey(document.getElementById('stock-search').value).trim().split(/\s+/).filter(Boolean);
+  const rows=[];
+  for(const product of appData.products){
+    const state=stockState(product);
+    units+=product.stock;
+    low+=Number(state==='low');
+    empty+=Number(state==='empty');
+    if(stockFilter!=='all' && stockFilter!==state) continue;
+    const name=productSearchKey(product.name);
+    if(terms.every(term=>name.includes(term))) rows.push([product,state]);
+  }
+  document.getElementById('stock-total-units').textContent=units;
+  document.getElementById('stock-low-count').textContent=low;
+  document.getElementById('stock-empty-count').textContent=empty;
+  list.replaceChildren();
+  document.getElementById('stock-empty-message').hidden=rows.length>0;
+  for(const [product,state] of rows){
+    const row=document.createElement('div');
+    row.setAttribute('role','row');
+    row.className='stock-row';
+    const makeCell=className=>{
+      const cell=document.createElement('div');
+      cell.className=className;
+      cell.setAttribute('role','cell');
+      row.append(cell);
+      return cell;
+    };
+
+    const info=makeCell('stock-product');
+    appendProductPhoto(info,product);
+    if(!info.children.length){
+      const fallback=cashText('inventory_2');
+      fallback.className='msi stock-photo-fallback';
+      fallback.setAttribute('aria-hidden','true');
+      info.append(fallback);
+    }
+    const name=cashText(product.name);
+    name.className='font-medium';
+    info.append(name);
+
+    const cost=makeCell('stock-cost t-muted');
+    cost.textContent=fmt(getCost(product));
+
+    const status=makeCell('stock-status');
+    const badge=cashText(stockStateLabels[state]);
+    badge.className='stock-badge';
+    badge.dataset.state=state;
+    status.append(badge);
+
+    const controls=makeCell('stock-adjust');
+    const minus=saleActionButton('Restar una unidad de '+product.name,'remove',()=>updateStock(product.id,-1));
+    minus.disabled=product.stock<=0;
+    const plus=saleActionButton('Sumar una unidad de '+product.name,'add',()=>updateStock(product.id,1));
+    const qty=cashText(String(product.stock));
+    qty.className='stock-qty';
+    qty.setAttribute('aria-label',product.stock+' unidades');
+    controls.append(minus,qty,plus);
+    list.append(row);
+  }
 }
 
 async function updateStock(id, change){
   const p = appData.products.find(x=>x.id===id);
+  if(!p || (change < 0 && p.stock <= 0)) return;
+  if(!dataLoadSafe){ showAlert('Espera a que termine de cargar el inventario.','error'); return; }
   p.stock = Math.max(0, p.stock+change);
   await saveData();
   renderAll();
