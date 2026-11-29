@@ -386,6 +386,34 @@ html.dark .catalog-new {color:var(--bg)}
  .stock-alert-groups {grid-template-columns:minmax(0,1fr);gap:.55rem}
  .stock-alert-groups > div:not([hidden])+div:not([hidden]) {border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--border);padding-top:.5rem}
 }
+/* Historial de ventas */
+.sales-history-card {padding:1rem}
+.sales-history-filters {display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:.7rem 0}
+.sales-history-filters select {width:auto;max-width:100%;font-size:.82rem}
+.sales-history-dates:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,180px));gap:.45rem;margin-bottom:.6rem}
+.sales-history-table {width:100%;border-collapse:collapse;text-align:left;font-size:.8rem}
+.sales-history-table th,.sales-history-table td {border-bottom:1px solid var(--border);padding:.6rem .4rem;overflow-wrap:anywhere}
+.sales-history-table th {color:var(--text-muted);font-weight:500}
+.sales-history-order,.sales-history-total {white-space:nowrap;font-variant-numeric:tabular-nums}
+.sales-history-badge {display:inline-block;background:var(--surface-alt);color:var(--text-secondary);border-radius:8px;padding:.23rem .45rem;white-space:nowrap;font-size:.73rem}
+.sales-history-badge[data-tone="good"] {background:var(--success-bg);color:var(--success)}
+.sales-history-badge[data-tone="warning"] {background:var(--warning-bg);color:var(--warning)}
+.sales-mobile-label {display:none}
+.sales-history-pagination:not([hidden]) {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.sales-history-pagination button:disabled {opacity:.45}
+@media(max-width:767px){
+ .sales-history-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sales-history-filters .stock-search {grid-column:1/-1}
+ .sales-history-filters select {width:100%}
+ .sales-history-table,.sales-history-table tbody {display:block}
+ .sales-history-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .sales-history-table tbody tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.45rem;padding:.65rem;margin:.45rem 0;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px}
+ .sales-history-table td {padding:0;border:0;min-width:0}
+ .sales-history-products,.sales-history-client {grid-column:1/-1}
+ .sales-history-total,.sales-history-action {align-self:end}
+ .sales-history-action {text-align:right}
+ .sales-mobile-label {display:block;color:var(--text-muted);font-size:.7rem}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -652,16 +680,44 @@ html.dark .catalog-new {color:var(--bg)}
     </div>
   </div>
 
-  <div class="card p-5">
-    <h3 class="text-sm font-medium t-secondary mb-4">Historial reciente de ventas</h3>
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead><tr class="border-b b t-muted"><th class="pb-2 font-medium">#</th><th class="pb-2 font-medium">Fecha</th><th class="pb-2 font-medium">Productos</th><th class="pb-2 font-medium">Estado</th><th class="pb-2 font-medium">Total</th><th class="pb-2 text-right font-medium">Acción</th></tr></thead>
-        <tbody id="recent-sales-list"></tbody>
-      </table>
+  <section class="card sales-history-card" aria-labelledby="sales-history-title">
+    <h3 id="sales-history-title" class="font-medium flex items-center gap-2"><span class="msi accent" aria-hidden="true">receipt_long</span>Historial de ventas</h3>
+    <div class="sales-history-filters">
+      <div class="stock-search"><span class="msi accent" aria-hidden="true">search</span>
+        <input id="sales-history-search" type="search" class="input" placeholder="Buscar por pedido o cliente…" aria-label="Buscar por pedido o cliente" oninput="filterSalesHistory()">
+      </div>
+      <select id="sales-history-date" class="input" aria-label="Fecha" onchange="filterSalesHistory()">
+        <option value="">Todas las fechas</option><option value="today">Hoy</option><option value="7">Últimos 7 días</option>
+        <option value="30">Últimos 30 días</option><option value="month">Mes actual</option><option value="custom">Desde / Hasta</option>
+      </select>
+      <select id="sales-history-payment" class="input" aria-label="Estado de pago" onchange="filterSalesHistory()">
+        <option value="">Todos los pagos</option><option value="Pagado">Pagado</option><option value="Pendiente">Pendiente</option><option value="Cancelado">Cancelado</option>
+      </select>
+      <select id="sales-history-shipping" class="input" aria-label="Estado de envío" onchange="filterSalesHistory()">
+        <option value="">Todos los envíos</option><option value="pending">Por enviar</option><option value="sent">Enviado</option>
+      </select>
     </div>
-    <div id="sales-pagination" class="flex justify-center items-center gap-1.5 mt-4"></div>
-  </div>
+    <div id="sales-history-dates" class="sales-history-dates" hidden>
+      <label class="text-xs t-muted">Desde<input id="sales-history-from" type="date" class="input" onchange="filterSalesHistory()"></label>
+      <label class="text-xs t-muted">Hasta<input id="sales-history-to" type="date" class="input" onchange="filterSalesHistory()"></label>
+    </div>
+    <table class="sales-history-table" role="table" aria-label="Ventas registradas">
+      <thead role="rowgroup"><tr role="row">
+        <th scope="col" role="columnheader">Pedido y fecha</th><th scope="col" role="columnheader">Cliente</th>
+        <th scope="col" role="columnheader">Productos</th><th scope="col" role="columnheader">Pago</th>
+        <th scope="col" role="columnheader">Envío</th><th scope="col" role="columnheader">Total</th><th scope="col" role="columnheader">Acción</th>
+      </tr></thead>
+      <tbody id="recent-sales-list" role="rowgroup"></tbody>
+    </table>
+    <p id="sales-history-empty" class="text-sm t-muted" role="status" hidden></p>
+    <div id="sales-pagination" class="sales-history-pagination" hidden>
+      <span id="sales-page-summary" class="text-xs t-muted" aria-live="polite"></span>
+      <div class="flex gap-2">
+        <button type="button" id="sales-prev" class="btn-secondary px-3 py-2 text-xs" onclick="goToSalesPage(salesPage-1)">Anterior</button>
+        <button type="button" id="sales-next" class="btn-secondary px-3 py-2 text-xs" onclick="goToSalesPage(salesPage+1)">Siguiente</button>
+      </div>
+    </div>
+  </section>
 </section>
 
 <section id="tab-sales" class="hidden space-y-6">
@@ -2923,48 +2979,107 @@ function renderCharts(){
 
 }
 
-let salesPage = 1;
-const SALES_PER_PAGE = 6;
-
-function renderRecentSales(){
-  const tbody = document.getElementById('recent-sales-list');
-  const pagerEl = document.getElementById('sales-pagination');
-  if(appData.sales.length===0){ tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 t-muted">No hay ventas registradas aún.</td></tr>'; pagerEl.innerHTML=''; return; }
-
-  const sorted = appData.sales.slice().sort((a,b)=> b.dateIso.localeCompare(a.dateIso));
-  const totalPages = Math.max(1, Math.ceil(sorted.length / SALES_PER_PAGE));
-  if(salesPage > totalPages) salesPage = totalPages;
-  if(salesPage < 1) salesPage = 1;
-  const pageItems = sorted.slice((salesPage-1)*SALES_PER_PAGE, salesPage*SALES_PER_PAGE);
-
-  tbody.innerHTML='';
-  pageItems.forEach((sale)=>{
-    const client = appData.clients.find(c=>c.id===sale.clientId);
-    const itemsText = sale.items.map(it=>`<span class="bg-accent-soft px-2 py-0.5 rounded text-xs font-medium mr-1">${it.qty}x ${it.name}</span>`).join('');
-    const statusBadge = sale.status==='Pagado' ? '<span class="bg-success-soft px-2 py-0.5 rounded-full text-xs font-medium">Pagado</span>' : '<span class="bg-warning-soft px-2 py-0.5 rounded-full text-xs font-medium">Pendiente</span>';
-    const clientBadge = `<span class="block text-xs font-medium t-primary mb-1">${client ? client.name : 'Sin cliente'}</span>`;
-    const vesText = sale.totalVES ? `<div class="text-xs t-muted">Bs ${sale.totalVES.toLocaleString('es-VE',{minimumFractionDigits:2, maximumFractionDigits:2})}</div>` : '';
-    tbody.innerHTML += `<tr class="border-b b cursor-pointer hover:opacity-80" onclick="openSaleEditModal('${sale.id}')">
-      <td class="py-3 t-muted text-xs font-medium whitespace-nowrap">${sale.orderNumber ? '#'+sale.orderNumber : '—'}</td>
-      <td class="py-3 t-muted text-xs whitespace-nowrap">${displayDate(sale.dateIso)}${sale.source==='web' ? ' <span class="bg-accent-soft text-accent text-[9px] font-bold px-1 py-0.5 rounded-full uppercase align-middle">Web</span>' : ''}</td>
-      <td class="py-3">${itemsText}</td>
-      <td class="py-3">${clientBadge}${statusBadge}</td>
-      <td class="py-3 font-medium whitespace-nowrap" style="color:var(--success)">${fmtOrderTotal(sale)}${vesText}</td>
-      <td class="py-3 text-right"><button onclick="event.stopPropagation(); deleteSale('${sale.id}')" class="t-muted hover:opacity-70"><span class="msi" style="font-size:16px">delete</span></button></td>
-    </tr>`;
-  });
-
-  if(totalPages <= 1){ pagerEl.innerHTML=''; return; }
-  let pagerHtml = `<button onclick="goToSalesPage(${salesPage-1})" ${salesPage===1?'disabled':''} class="btn-secondary w-8 h-8 rounded-lg text-xs ${salesPage===1?'opacity-40':''}"><span class="msi" style="font-size:16px">chevron_left</span></button>`;
-  for(let i=1;i<=totalPages;i++){
-    pagerHtml += `<button onclick="goToSalesPage(${i})" class="w-8 h-8 rounded-lg text-xs font-medium ${i===salesPage ? 'btn-primary' : 'btn-secondary'}">${i}</button>`;
-  }
-  pagerHtml += `<button onclick="goToSalesPage(${salesPage+1})" ${salesPage===totalPages?'disabled':''} class="btn-secondary w-8 h-8 rounded-lg text-xs ${salesPage===totalPages?'opacity-40':''}"><span class="msi" style="font-size:16px">chevron_right</span></button>`;
-  pagerEl.innerHTML = pagerHtml;
+let salesPage=1;
+const SALES_PER_PAGE=6;
+function salesHistoryRange(){
+  const today=todayIso();
+  const choice=cashEl('sales-history-date').value;
+  cashEl('sales-history-dates').hidden=choice!=='custom';
+  if(choice==='today') return {from:today,to:today};
+  if(choice==='7' || choice==='30') return {from:offsetCalendarDay(today,1-Number(choice)),to:today};
+  if(choice==='month') return {from:today.slice(0,7)+'-01',to:today};
+  if(choice==='custom') return {from:cashEl('sales-history-from').value,to:cashEl('sales-history-to').value};
+  return {from:'',to:''};
 }
-
+function filterSalesHistory(){
+  salesPage=1;
+  renderRecentSales();
+}
+function renderRecentSales(){
+  const body=cashEl('recent-sales-list');
+  const empty=cashEl('sales-history-empty');
+  const input=cashEl('sales-history-search').value.trim();
+  const exactOrder=input.match(/^#\s*(\d+)$/)?.[1];
+  const query=input.replace(/^#\s*/,'');
+  const terms=productSearchKey(query).split(/\s+/).filter(Boolean);
+  const payment=cashEl('sales-history-payment').value;
+  const shipping=cashEl('sales-history-shipping').value;
+  const {from,to}=salesHistoryRange();
+  const invalid=from && to && from>to;
+  const clients=new Map(appData.clients.map(client=>[client.id,client.name]));
+  const sales=invalid ? [] : appData.sales.filter(sale=>{
+    const match=productSearchKey([sale.orderNumber ?? '',clients.get(sale.clientId) || ''].join(' '));
+    return (exactOrder ? String(sale.orderNumber)===exactOrder : terms.every(term=>match.includes(term)))
+      && (!from || sale.dateIso>=from) && (!to || sale.dateIso<=to)
+      && (!payment || sale.status===payment)
+      && (!shipping || (sale.status!=='Cancelado' && shipping===(sale.sentFlag ? 'sent' : 'pending')));
+  }).sort((a,b)=>b.dateIso.localeCompare(a.dateIso) || (Number(b.orderNumber)||0)-(Number(a.orderNumber)||0));
+  const pages=Math.max(1,Math.ceil(sales.length/SALES_PER_PAGE));
+  salesPage=Math.max(1,Math.min(salesPage,pages));
+  const offset=(salesPage-1)*SALES_PER_PAGE;
+  const visibleSales=sales.slice(offset,offset+SALES_PER_PAGE);
+  body.replaceChildren();
+  for(const sale of visibleSales){
+    const row=body.insertRow();
+    row.setAttribute('role','row');
+    const cell=(className,label)=>{
+      const td=row.insertCell();
+      td.className=className;
+      td.setAttribute('role','cell');
+      if(label){
+        const caption=cashText(label);
+        caption.className='sales-mobile-label';
+        caption.setAttribute('aria-hidden','true');
+        td.append(caption);
+      }
+      return td;
+    };
+    const order=cell('sales-history-order');
+    const number=cashText(sale.orderNumber ? '#'+sale.orderNumber : 'Sin número');
+    number.className='font-semibold';
+    const date=cashText(displayDate(sale.dateIso)+(sale.source==='web' ? ' · Web' : ''));
+    date.className='block t-muted text-xs';
+    order.append(number,date);
+    cell('sales-history-client','Cliente').append(cashText(clients.get(sale.clientId) || 'Sin cliente'));
+    const items=sale.items || [];
+    const first=items[0];
+    cell('sales-history-products','Productos').append(cashText(first
+      ? first.qty+' × '+first.name+(items.length>1 ? ' + '+(items.length-1)+' más' : '') : 'Sin artículos'));
+    const pay=cashText(sale.status || 'Sin estado');
+    pay.className='sales-history-badge';
+    pay.dataset.tone=sale.status==='Pagado' ? 'good' : sale.status==='Pendiente' ? 'warning' : 'neutral';
+    cell('sales-history-pay','Pago').append(pay);
+    const shipped=cashText(sale.status==='Cancelado' ? '—' : sale.sentFlag ? 'Enviado' : 'Por enviar');
+    shipped.className='sales-history-badge';
+    shipped.dataset.tone=sale.status!=='Cancelado' && sale.sentFlag ? 'good' : 'neutral';
+    cell('sales-history-ship','Envío').append(shipped);
+    const amount=cell('sales-history-total','Total');
+    const total=cashText(fmtOrderTotal(sale));
+    total.className='font-semibold';
+    amount.append(total);
+    if(Number.isFinite(sale.totalVES)){
+      const ves=cashText(cashMoney(cashMinor(sale.totalVES),'VES'));
+      ves.className='block t-muted text-xs';
+      amount.append(ves);
+    }
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='btn-secondary px-3 py-2 text-xs';
+    button.textContent='Ver detalle';
+    button.setAttribute('aria-label','Ver detalle '+(sale.orderNumber ? 'del pedido #'+sale.orderNumber : 'de la venta'));
+    button.onclick=()=>openSaleEditModal(sale.id);
+    cell('sales-history-action').append(button);
+  }
+  empty.hidden=sales.length>0;
+  empty.textContent=invalid ? 'Desde debe ser igual o anterior a Hasta.' :
+    appData.sales.length ? 'No hay ventas que coincidan con los filtros.' : 'Todavía no hay ventas registradas.';
+  cashEl('sales-pagination').hidden=!sales.length;
+  cashEl('sales-page-summary').textContent=sales.length ? (offset+1)+'–'+(offset+visibleSales.length)+' de '+sales.length+' ventas' : '';
+  cashEl('sales-prev').disabled=salesPage<=1;
+  cashEl('sales-next').disabled=salesPage>=pages;
+}
 function goToSalesPage(page){
-  salesPage = page;
+  salesPage=page;
   renderRecentSales();
 }
 
