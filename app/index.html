@@ -414,6 +414,50 @@ html.dark .catalog-new {color:var(--bg)}
  .sales-history-action {text-align:right}
  .sales-mobile-label {display:block;color:var(--text-muted);font-size:.7rem}
 }
+/* Directorio de clientes */
+.client-directory {padding:1rem}
+.client-directory-heading {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.client-filters {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.75rem 0}
+.client-filters select {width:auto;max-width:100%;font-size:.82rem}
+.client-table {width:100%;text-align:left;border-collapse:collapse;font-size:.83rem}
+.client-table td,.client-table th,.client-card-table td {padding:.58rem .4rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.client-table th {color:var(--text-muted);font-weight:500}
+.client-action {display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}
+.client-action .msi {font-size:17px}
+html.dark .client-action.btn-primary {color:var(--bg)}
+.client-group-tag {background:var(--accent-bg);color:var(--text-primary);border-radius:.55rem;padding:.2rem .4rem;font-size:.73rem}
+.client-mobile-caption {display:none}
+.client-card-dialog {width:min(95vw,610px);max-height:90dvh;overflow:auto}
+#client-card-data {overflow-wrap:anywhere;white-space:pre-line}
+@media(max-width:767px){
+ .client-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .client-filters .stock-search {grid-column:1/-1}
+ .client-filters select {width:100%}
+ .client-table,.client-table tbody {display:block}
+ .client-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .client-table tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:.5rem 0;padding:.65rem;border:1px solid var(--border);background:var(--surface-alt);border-radius:10px}
+ .client-table td {padding:0;border:0;min-width:0}
+ .client-table td:nth-child(2) {text-align:right}
+ .client-table td:last-child {grid-column:1/-1;text-align:right}
+ .client-mobile-caption {display:block;color:var(--text-muted);font-size:.7rem}
+}
+/* Período y exportaciones de Caja */
+.cash-period-card {display:grid;gap:.75rem}
+.cash-period-header {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.cash-period-header .input {width:auto}
+.cash-period-buttons {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4rem}
+.cash-period-buttons button {min-width:0;min-height:38px;padding:.35rem .2rem;font-size:.78rem}
+.cash-period-buttons button[aria-pressed="true"] {background:var(--accent);color:var(--surface)}
+.cash-period-card .cash-date-fields {max-width:400px}
+.cash-period-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem;border-top:1px solid var(--border);padding-top:.7rem}
+.cash-period-actions button {display:inline-flex;align-items:center;gap:.3rem;padding:.4rem .65rem;font-size:.75rem}
+.cash-period-actions button .msi {font-size:16px}
+.cash-period-actions button:disabled {opacity:.45}
+.cash-period-actions .btn-primary {color:var(--surface)}
+@media(max-width:639px){
+ .cash-period-buttons {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cash-period-header {display:grid}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -889,13 +933,28 @@ html.dark .catalog-new {color:var(--bg)}
   </div>
 </section>
 
-<section id="tab-clients" class="hidden space-y-6">
-  <div class="card p-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-base font-medium t-primary flex items-center gap-2"><span class="msi accent">group</span>Clientes</h2>
-      <button onclick="openClientModal()" class="btn-primary text-xs px-3.5 py-2 flex items-center gap-1.5"><span class="msi" style="font-size:16px">person_add</span>Nuevo cliente</button>
+<section id="tab-clients" class="hidden">
+  <div class="card client-directory">
+    <div class="client-directory-heading">
+      <h2 class="font-medium flex items-center gap-2"><span class="msi accent" aria-hidden="true">group</span>Clientes</h2>
+      <button type="button" onclick="openClientModal()" class="btn-primary client-action px-3 py-2 text-sm"><span class="msi" aria-hidden="true">person_add</span>Nuevo cliente</button>
     </div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="clients-grid"></div>
+    <div class="client-filters">
+      <div class="stock-search"><span class="msi accent" aria-hidden="true">search</span>
+        <input id="clients-search" class="input" type="search" placeholder="Buscar por nombre o teléfono…" aria-label="Buscar clientes por nombre o teléfono" oninput="renderClientsGrid()">
+      </div>
+      <select id="clients-group-filter" class="input" aria-label="Grupo" onchange="renderClientsGrid()"></select>
+      <select id="clients-sort" class="input" aria-label="Ordenar clientes" onchange="renderClientsGrid()">
+        <option value="name">Nombre</option><option value="recent">Última compra</option>
+        <option value="purchases">Más compras</option><option value="pending">Por cobrar (USD primero)</option>
+      </select>
+    </div>
+    <table class="client-table" role="table" aria-label="Directorio de clientes">
+      <thead role="rowgroup"><tr role="row"><th role="columnheader">Cliente</th><th role="columnheader">Grupo</th><th role="columnheader">Compras</th>
+        <th role="columnheader">Última compra</th><th role="columnheader">Pagado</th><th role="columnheader">Por cobrar</th><th role="columnheader">Ficha</th></tr></thead>
+      <tbody id="clients-grid" role="rowgroup"></tbody>
+    </table>
+    <p id="clients-empty" class="text-sm t-muted mt-2" role="status" hidden></p>
   </div>
 </section>
 
@@ -922,22 +981,33 @@ html.dark .catalog-new {color:var(--bg)}
 </section>
 
 <section id="tab-cash" class="hidden space-y-4">
-  <div class="cash-filters">
-    <label class="sr-only" for="cash-period">Período de Caja</label>
-    <select id="cash-period" class="input" onchange="renderCash()">
-      <option value="today">Hoy</option><option value="yesterday">Ayer</option><option value="7">Últimos 7 días</option>
-      <option value="14">Últimos 14 días</option><option value="30">Últimos 30 días</option><option value="date">Desde / Hasta</option>
-    </select>
-    <label class="flex items-center gap-2 text-sm">Moneda
-      <select id="cash-currency" class="input" onchange="renderCash()">
-        <option value="all">Todas</option><option>USD</option><option>VES</option><option>EUR</option><option>USDT</option>
-      </select>
-    </label>
+  <div class="card p-4 cash-period-card">
+    <div class="cash-period-header">
+      <h3 class="text-sm font-medium flex items-center gap-2"><span class="msi accent" aria-hidden="true">date_range</span>Período de Caja</h3>
+      <label class="flex items-center gap-2 text-sm">Moneda
+        <select id="cash-currency" class="input" onchange="renderCash()">
+          <option value="all">Todas</option><option>USD</option><option>VES</option><option>EUR</option><option>USDT</option>
+        </select>
+      </label>
+    </div>
+    <div class="cash-period-buttons" role="group" aria-label="Período de Caja">
+      <button type="button" class="btn-secondary" data-cash-period="today" onclick="selectCashPeriod('today')">Hoy</button>
+      <button type="button" class="btn-secondary" data-cash-period="yesterday" onclick="selectCashPeriod('yesterday')">Ayer</button>
+      <button type="button" class="btn-secondary" data-cash-period="7" onclick="selectCashPeriod('7')">7 días</button>
+      <button type="button" class="btn-secondary" data-cash-period="14" onclick="selectCashPeriod('14')">14 días</button>
+      <button type="button" class="btn-secondary" data-cash-period="30" onclick="selectCashPeriod('30')">30 días</button>
+      <button type="button" class="btn-secondary" data-cash-period="date" onclick="selectCashPeriod('date')">Personalizado</button>
+    </div>
     <div id="cash-date-fields" class="hidden cash-date-fields">
       <label class="text-xs t-muted">Desde<input id="cash-from" class="input" type="date" onchange="updateCashDates('from')"></label>
       <label class="text-xs t-muted">Hasta<input id="cash-to" class="input" type="date" onchange="updateCashDates('to')"></label>
     </div>
     <p id="cash-range-label" class="text-sm t-muted"></p>
+    <div class="cash-period-actions" role="group" aria-label="Exportar resumen de Caja">
+      <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashPdf()"><span class="msi" aria-hidden="true">picture_as_pdf</span>PDF</button>
+      <button type="button" class="btn-secondary" data-cash-export onclick="downloadCashExcel()"><span class="msi" aria-hidden="true">table_chart</span>Excel</button>
+      <button type="button" class="btn-primary" data-cash-export onclick="shareCashImage()"><span class="msi" aria-hidden="true">image</span>Compartir como imagen</button>
+    </div>
   </div>
   <div class="card p-4">
     <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
@@ -1308,7 +1378,10 @@ html.dark .catalog-new {color:var(--bg)}
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Nombre</label>
         <input type="text" id="client-name" required class="input"></div>
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Teléfono</label>
-        <input type="text" id="client-phone" placeholder="0412 1234567" class="input"></div>
+        <input type="tel" id="client-phone" placeholder="0412 1234567" class="input"></div>
+      <div><label for="client-group" class="block text-xs font-medium t-muted uppercase mb-1">Grupo (opcional)</label>
+        <input type="text" id="client-group" maxlength="50" list="client-group-options" placeholder="Ej. APR o Trabajo" class="input">
+        <datalist id="client-group-options"></datalist></div>
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Correo</label>
         <input type="email" id="client-email" placeholder="correo@ejemplo.com" class="input"></div>
       <div><label class="block text-xs font-medium t-muted uppercase mb-1">Notas</label>
@@ -1318,6 +1391,24 @@ html.dark .catalog-new {color:var(--bg)}
         <button type="submit" class="btn-primary flex-1 py-2.5 text-sm">Guardar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div id="client-card" class="fixed inset-0 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="client-card-title" style="background:rgba(0,0,0,.5)">
+  <div class="card client-card-dialog p-5 space-y-3">
+    <div class="client-directory-heading">
+      <h3 id="client-card-title" class="font-semibold"></h3>
+      <button type="button" class="btn-secondary px-2 py-1" aria-label="Cerrar ficha" onclick="closeModal('client-card')"><span class="msi" aria-hidden="true">close</span></button>
+    </div>
+    <div id="client-card-data" class="text-sm space-y-1 t-secondary"></div>
+    <div class="flex flex-wrap gap-2">
+      <a id="client-card-whatsapp" class="btn-secondary px-3 py-2 text-xs" target="_blank" rel="noopener noreferrer" hidden>WhatsApp</a>
+      <button type="button" id="client-card-edit" class="btn-secondary px-3 py-2 text-xs">Editar cliente</button>
+      <button type="button" id="client-card-delete" class="btn-secondary px-3 py-2 text-xs" style="color:var(--danger)">Eliminar cliente</button>
+    </div>
+    <h4 class="font-medium">Historial de compras</h4>
+    <p id="client-card-empty" class="text-sm t-muted" hidden>Sin ventas registradas.</p>
+    <div class="overflow-x-auto"><table class="client-card-table w-full text-left text-sm"><tbody id="client-card-sales"></tbody></table></div>
   </div>
 </div>
 
@@ -1881,7 +1972,7 @@ function updateCashDates(changed){
   renderCash();
 }
 function cashRange(){
-  const choice=cashEl('cash-period').value;
+  const choice=cashPeriod;
   const today=todayIso();
   const from=cashEl('cash-from'), to=cashEl('cash-to');
   from.max=to.max=today;
@@ -1895,6 +1986,144 @@ function cashRange(){
   }
   return {from:offsetCalendarDay(today,1-(Number(choice)||1)),to:today};
 }
+let cashPeriod='today';
+function selectCashPeriod(period){
+  cashPeriod=period;
+  renderCash();
+}
+const cashReportMetrics=[['Saldo inicial','initial'],['Entradas','incoming'],['Salidas','outgoing'],['Saldo final','total']];
+function currentCashReport(){
+  if(!cashState.ready){ showAlert('Espera a que termine de cargar Caja.','error'); return null; }
+  const {from,to}=cashRange();
+  const filter=cashEl('cash-currency').value;
+  const accounts=cashState.accounts.filter(account=>account.opened<=to && (filter==='all' || account.currency===filter));
+  const ids=new Set(accounts.map(account=>account.id));
+  const currencies=filter==='all' ? [...new Set(['USD','VES',...accounts.map(a=>a.currency)])] : [filter];
+  const totals=new Map(currencies.map(currency=>[currency,cashTotals(accounts,cashState.movements,to,currency,from)]));
+  const accountById=new Map(accounts.map(account=>[account.id,account]));
+  const movements=cashState.movements.filter(entry=>entry.date>=from && entry.date<=to && entry.legs.some(leg=>ids.has(leg.account)))
+    .sort((a,b)=>b.date.localeCompare(a.date) || b.updatedAt-a.updatedAt);
+  const entries=movements.flatMap(entry=>entry.legs.filter(leg=>ids.has(leg.account)).map(leg=>({
+    date:entry.date,kind:cashLabels[entry.kind] || entry.kind,account:accountById.get(leg.account).name,
+    currency:accountById.get(leg.account).currency,amount:leg.amount,reserve:leg.reserve,
+    note:entry.note || '',voided:!!entry.voided
+  })));
+  return {from,to,accounts,currencies,totals,entries,rangeLabel:from===to ? displayDate(to) : displayDate(from)+' al '+displayDate(to),
+    filename:'tereapp-caja-'+from+(from===to ? '' : '-a-'+to)};
+}
+function cashSummaryRows(report){
+  return report.currencies.flatMap(currency=>cashReportMetrics.map(([label,key])=>[currency,label,report.totals.get(currency)[key]]));
+}
+function cashSummaryImage(report){
+  const canvas=document.createElement('canvas');
+  canvas.width=900;
+  canvas.height=180+report.currencies.length*190;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#17120D';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#472B17';
+  ctx.fillRect(0,0,canvas.width,150);
+  ctx.fillStyle='#F3E9D4';
+  ctx.font='bold 42px Arial,sans-serif';
+  ctx.fillText('Caja · Téreapp',48,66);
+  ctx.font='26px Arial,sans-serif';
+  ctx.fillText(report.rangeLabel,48,113);
+  const valueX=[55,260,465,670];
+  report.currencies.forEach((currency,index)=>{
+    const y=170+index*190;
+    ctx.fillStyle='#211B15';
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(32,y,836,166,16);
+    else ctx.rect(32,y,836,166);
+    ctx.fill();
+    ctx.fillStyle='#E8C199';
+    ctx.font='bold 28px Arial,sans-serif';
+    ctx.fillText(currency,55,y+45);
+    cashReportMetrics.forEach(([label,key],i)=>{
+      ctx.fillStyle='#D3C2B0';
+      ctx.font='21px Arial,sans-serif';
+      ctx.fillText(label,valueX[i],y+89,185);
+      ctx.fillStyle='#F3E9D4';
+      ctx.font='bold 26px Arial,sans-serif';
+      ctx.fillText(cashMoney(report.totals.get(currency)[key],currency),valueX[i],y+127,185);
+    });
+  });
+  const url=canvas.toDataURL('image/png');
+  const bytes=Uint8Array.from(atob(url.split(',')[1]),char=>char.charCodeAt(0));
+  return new File([bytes],report.filename+'.png',{type:'image/png'});
+}
+function downloadCashImage(file){
+  const url=URL.createObjectURL(file);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=file.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  showAlert('Imagen descargada. Puedes adjuntarla a un mensaje.');
+}
+async function shareCashImage(){
+  const report=currentCashReport();
+  if(!report) return;
+  try{
+    const file=cashSummaryImage(report);
+    const payload={files:[file],title:'Resumen de Caja'};
+    if(navigator.share && navigator.canShare?.(payload)){
+      try{ await navigator.share(payload); return; }
+      catch(error){ if(error.name==='AbortError') return; }
+    }
+    downloadCashImage(file);
+  }catch(error){ showAlert('No se pudo generar la imagen de Caja.','error'); }
+}
+function downloadCashExcel(){
+  const report=currentCashReport();
+  if(!report) return;
+  if(!window.XLSX){ showAlert('No se pudo cargar el generador de Excel.','error'); return; }
+  const book=XLSX.utils.book_new();
+  const add=(name,rows)=>XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),name);
+  add('Resumen',[[report.rangeLabel],['Moneda','Indicador','Monto'],
+    ...cashSummaryRows(report).map(([currency,label,amount])=>[currency,label,amount/100])]);
+  add('Cuentas',[['Cuenta','Moneda','Saldo','Apartado'],...report.accounts.map(account=>{
+    const {balance,reserved}=report.totals.get(account.currency).balances.get(account.id);
+    return [account.name,account.currency,balance/100,reserved/100];
+  })]);
+  add('Movimientos',[['Fecha','Movimiento','Cuenta','Moneda','Monto','Apartado','Estado','Concepto'],
+    ...report.entries.map(e=>[e.date,e.kind,e.account,e.currency,e.amount/100,e.reserve/100,e.voided ? 'Anulado' : 'Vigente',e.note])]);
+  XLSX.writeFile(book,report.filename+'.xlsx');
+}
+function downloadCashPdf(){
+  const report=currentCashReport();
+  if(!report) return;
+  if(!window.jspdf){ showAlert('No se pudo cargar el generador de PDF.','error'); return; }
+  const doc=new window.jspdf.jsPDF();
+  let y=18;
+  function line(text){
+    for(const part of doc.splitTextToSize(text,180)){
+      if(y>280){doc.addPage(); y=18;}
+      doc.text(part,15,y);
+      y+=6;
+    }
+  }
+  doc.setFontSize(16);
+  line('Caja · Téreapp');
+  doc.setFontSize(10);
+  line(report.rangeLabel);
+  y+=3;
+  for(const [currency,label,amount] of cashSummaryRows(report)) line(currency+' · '+label+': '+cashMoney(amount,currency));
+  y+=4;
+  line('Cuentas');
+  for(const account of report.accounts){
+    const {balance,reserved}=report.totals.get(account.currency).balances.get(account.id);
+    line(account.name+' · '+cashMoney(balance,account.currency)+' · Apartado '+cashMoney(reserved,account.currency));
+  }
+  y+=4;
+  line('Movimientos');
+  for(const entry of report.entries) line(displayDate(entry.date)+' · '+entry.kind+' · '+entry.account+' · '+
+    cashMoney(entry.amount || entry.reserve,entry.currency)+(entry.voided ? ' · Anulado' : '')+(entry.note ? ' · '+entry.note : ''));
+  doc.save(report.filename+'.pdf');
+}
+
 function cashVESRates(){
   const rates = appData.rates || {};
   return {VES:1, USD:Number(rates.usdBcv?.value), EUR:Number(rates.eurBcv?.value), USDT:Number(rates.binanceP2P?.value)};
@@ -1984,6 +2213,9 @@ function renderCashRates(){
 }
 function renderCash(){
   if(!cashEl('cash-from')) return;
+  for(const button of document.querySelectorAll('[data-cash-period]'))
+    button.setAttribute('aria-pressed',String(button.dataset.cashPeriod===cashPeriod));
+  for(const button of document.querySelectorAll('[data-cash-export]')) button.disabled=!cashState.ready;
   const {from,to} = cashRange();
   const rates = cashVESRates();
   const filter = cashEl('cash-currency').value;
@@ -2410,7 +2642,7 @@ function switchTab(id){
     updateSaleDock();
   }
   if(id==='weborders'){ loadWebOrders(); }
-  if(id==='cash'){ cashReferenceCurrency = 'USD'; renderCash(); }
+  if(id==='cash'){ cashReferenceCurrency = 'USD'; selectCashPeriod('today'); }
   if(id==='settings'){ updatePushUI(); }
 }
 
@@ -4986,36 +5218,162 @@ function renderBatchesList(){
   </tr>`).join('');
 }
 
-function renderClientsGrid(){
-  const grid = document.getElementById('clients-grid');
-  if(appData.clients.length===0){ grid.innerHTML = '<p class="text-sm t-muted col-span-2">Todavía no agregaste clientes.</p>'; return; }
-  grid.innerHTML = appData.clients.map(c=>{
-    const clientSales = appData.sales.filter(s=>s.clientId===c.id);
-    const totalSpent = clientSales.filter(s=>s.status==='Pagado').reduce((a,s)=>a+s.total,0);
-    const pending = clientSales.filter(s=>s.status==='Pendiente').reduce((a,s)=>a+s.total,0);
-    return `<div class="surface-alt p-4 rounded-2xl space-y-2 anim-item">
-      <div class="flex justify-between items-start">
-        <div><h4 class="font-medium text-sm">${c.name} ${c.source==='web' ? '<span class="bg-accent-soft text-accent text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide align-middle">Web</span>' : ''}</h4><p class="text-xs t-muted">${c.phone||'Sin teléfono'}</p>${c.email?`<p class="text-xs t-muted">${escapeHtmlWeb(c.email)}</p>`:''}</div>
-        <div class="space-x-1">
-          <button onclick="openClientModal('${c.id}')" class="btn-secondary p-2 text-xs"><span class="msi" style="font-size:15px">edit</span></button>
-          <button onclick="deleteClient('${c.id}')" class="btn-secondary p-2 text-xs" style="color:var(--danger)"><span class="msi" style="font-size:15px">delete</span></button>
-        </div>
-      </div>
-      ${c.notes?`<p class="text-xs t-secondary">${c.notes}</p>`:''}
-      <div class="flex gap-3 text-xs pt-2 border-t b">
-        <span>Compras: <b>${clientSales.length}</b></span>
-        <span>Gastado: <b style="color:var(--success)">${fmt(totalSpent)}</b></span>
-        ${pending>0?`<span>Pendiente: <b style="color:var(--danger)">${fmt(pending)}</b></span>`:''}
-      </div>
-    </div>`;
-  }).join('');
+function clientGroup(client){
+  return (client.group || '').trim();
 }
+function clientSalesIndex(){
+  const index=new Map();
+  for(const sale of validReportSales(appData.sales)){
+    if(!sale.clientId) continue;
+    if(!index.has(sale.clientId)) index.set(sale.clientId,[]);
+    index.get(sale.clientId).push(sale);
+  }
+  return index;
+}
+function clientAmount(totals,key){
+  const amounts=[...totals].filter(([,value])=>value[key]!==0);
+  return amounts.map(([currency,value])=>reportMoney(value[key],currency)).join(' · ') || reportMoney(0);
+}
+function clientDirectoryRow(table,values,labels=[]){
+  const row=table.insertRow();
+  row.setAttribute('role','row');
+  values.forEach((value,index)=>{
+    const cell=row.insertCell();
+    cell.setAttribute('role','cell');
+    if(labels[index]){
+      const caption=cashText(labels[index]);
+      caption.className='client-mobile-caption';
+      caption.setAttribute('aria-hidden','true');
+      cell.append(caption);
+    }
+    cell.append(value instanceof Node ? value : cashText(value));
+  });
+  return row;
+}
+function clientAction(label,icon,handler){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='btn-secondary px-3 py-2 text-xs client-action';
+  const symbol=cashText(icon);
+  symbol.className='msi';
+  symbol.setAttribute('aria-hidden','true');
+  button.append(symbol,cashText(label));
+  button.onclick=handler;
+  return button;
+}
+function renderClientsGrid(){
+  const grid=cashEl('clients-grid');
+  const groups=cashEl('clients-group-filter');
+  const selected=groups.value;
+  const names=new Map();
+  for(const client of appData.clients){
+    const name=clientGroup(client);
+    if(name && !names.has(productSearchKey(name))) names.set(productSearchKey(name),name);
+  }
+  groups.replaceChildren(new Option('Todos los grupos',''),new Option('Sin grupo','__none'));
+  for(const [key,label] of [...names].sort((a,b)=>a[1].localeCompare(b[1],'es'))) groups.add(new Option(label,key));
+  if([...groups.options].some(item=>item.value===selected)) groups.value=selected;
+  const terms=productSearchKey(cashEl('clients-search').value).trim().split(/\s+/).filter(Boolean);
+  const sort=cashEl('clients-sort').value;
+  const groupFilter=groups.value;
+  const salesIndex=clientSalesIndex();
+  const list=appData.clients.filter(client=>{
+    const group=productSearchKey(clientGroup(client)) || '__none';
+    if(groupFilter && groupFilter!==group) return false;
+    const value=productSearchKey(client.name+' '+(client.phone || '')+' '+(client.phone || '').replace(/\D/g,''));
+    return terms.every(term=>value.includes(term) || (/^[\d()+-]+$/.test(term) && term.replace(/\D/g,'') && value.includes(term.replace(/\D/g,''))));
+  }).map(client=>{
+    const sales=salesIndex.get(client.id) || [];
+    const last=sales.reduce((latest,sale)=>sale.dateIso>latest ? sale.dateIso : latest,'');
+    return {client,sales,last,totals:reportCurrencyTotals(sales)};
+  });
+  list.sort((a,b)=>{
+    if(sort==='recent' && a.last!==b.last) return b.last.localeCompare(a.last);
+    if(sort==='purchases' && a.sales.length!==b.sales.length) return b.sales.length-a.sales.length;
+    if(sort==='pending'){
+      const pending=row=>[...row.totals.values()].some(currency=>currency.pending>0);
+      const difference=Number(pending(b))-Number(pending(a)) ||
+        (b.totals.get('USD')?.pending || 0)-(a.totals.get('USD')?.pending || 0);
+      if(difference) return difference;
+    }
+    return a.client.name.localeCompare(b.client.name,'es');
+  });
+  grid.replaceChildren();
+  for(const {client,sales,last,totals} of list){
+    const name=cashText(client.name);
+    name.className='font-semibold';
+    const group=cashText(clientGroup(client) || '—');
+    if(clientGroup(client)) group.className='client-group-tag';
+    const paid=cashText(clientAmount(totals,'paid'));
+    paid.style.color='var(--success)';
+    const detail=clientAction('Ver ficha','visibility',()=>openClientCard(client.id));
+    detail.setAttribute('aria-label','Ver ficha de '+client.name);
+    clientDirectoryRow(grid,[name,group,String(sales.length),last ? displayDate(last) : '—',paid,
+      clientAmount(totals,'pending'),detail],['','','Compras','Última compra','Pagado','Por cobrar']);
+  }
+  const empty=cashEl('clients-empty');
+  empty.hidden=list.length>0;
+  empty.textContent=appData.clients.length ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no hay clientes.';
+}
+function clientWhatsApp(phone){
+  const text=(phone || '').trim();
+  const digits=text.replace(/\D/g,'');
+  if(/^\d{11}$/.test(digits) && digits.startsWith('0')) return '58'+digits.slice(1);
+  if((text.startsWith('+') || digits.startsWith('58')) && /^\d{8,15}$/.test(digits)) return digits;
+  return '';
+}
+function openClientCard(id){
+  const client=appData.clients.find(item=>item.id===id);
+  if(!client) return;
+  const sales=(clientSalesIndex().get(id) || []).sort((a,b)=>b.dateIso.localeCompare(a.dateIso));
+  const totals=reportCurrencyTotals(sales);
+  cashEl('client-card-title').textContent=client.name;
+  const data=cashEl('client-card-data');
+  data.replaceChildren();
+  for(const [label,value] of [['Grupo',clientGroup(client)],['Teléfono',client.phone],['Correo',client.email],
+    ['Instagram',client.instagram],['Notas',client.notes],['Pagado',clientAmount(totals,'paid')],['Por cobrar',clientAmount(totals,'pending')]]){
+    if(!value) continue;
+    const line=document.createElement('p');
+    line.textContent=label+': '+value;
+    data.append(line);
+  }
+  const phone=clientWhatsApp(client.phone);
+  const whatsapp=cashEl('client-card-whatsapp');
+  whatsapp.hidden=!phone;
+  whatsapp.href=phone ? 'https://wa.me/'+phone : '';
+  const history=cashEl('client-card-sales');
+  history.replaceChildren();
+  for(const sale of sales){
+    const number=sale.orderNumber ? '#'+sale.orderNumber : 'Venta';
+    clientDirectoryRow(history,[number+' · '+displayDate(sale.dateIso),sale.status,reportMoney(sale.total,reportCurrency(sale)),
+      clientAction('Ver venta','chevron_right',()=>{
+        closeModal('client-card');
+        openSaleEditModal(sale.id);
+      })]);
+  }
+  cashEl('client-card-empty').hidden=sales.length>0;
+  cashEl('client-card-edit').onclick=()=>{
+    closeModal('client-card');
+    openClientModal(id);
+  };
+  cashEl('client-card-delete').onclick=async()=>{
+    closeModal('client-card');
+    await deleteClient(id);
+    if(appData.clients.some(item=>item.id===id)) openClientCard(id);
+  };
+  openModal('client-card');
+}
+
 let selectForSaleAfterSave = false;
 function openClientModal(id=null, forSale=false){
   document.getElementById('client-form').reset();
+  cashEl('client-group-options').replaceChildren(...[...new Set(appData.clients.map(clientGroup).filter(Boolean))]
+    .map(name=>new Option(name,name)));
   selectForSaleAfterSave = forSale;
   if(id){
     const c = appData.clients.find(x=>x.id===id);
+    if(!c) return;
+    cashEl('client-group').value=clientGroup(c);
     document.getElementById('client-modal-title').innerText='Editar cliente';
     document.getElementById('client-index').value=id;
     document.getElementById('client-name').value=c.name;
@@ -5033,8 +5391,14 @@ async function handleClientSubmit(e){
   if(isDoubleSubmit()) return;
   const id = document.getElementById('client-index').value;
   const prevClient = id ? appData.clients.find(x=>x.id===id) : null;
-  const client = { id: id||uid(), name:document.getElementById('client-name').value, phone:document.getElementById('client-phone').value, email:document.getElementById('client-email').value.trim(), notes:document.getElementById('client-notes').value };
-  if(prevClient && prevClient.instagram) client.instagram = prevClient.instagram; // no se pierde al editar
+  if(!dataLoadSafe){ showAlert('Espera a que termine de cargar Clientes.','error'); return; }
+  if(id && !prevClient) return;
+  const name=cashEl('client-name').value.trim();
+  if(!name){ showAlert('Escribe el nombre del cliente.','error'); return; }
+  const groupInput=cashEl('client-group').value.trim();
+  const group=appData.clients.map(clientGroup).find(value=>productSearchKey(value)===productSearchKey(groupInput)) || groupInput;
+  const client={...prevClient,id:id || uid(),name,group,phone:cashEl('client-phone').value.trim(),
+    email:cashEl('client-email').value.trim(),notes:cashEl('client-notes').value};
   if(id){ const idx=appData.clients.findIndex(x=>x.id===id); appData.clients[idx]=client; showAlert('Cliente actualizado'); }
   else { appData.clients.push(client); showAlert('Cliente agregado'); }
   await saveData();
@@ -5049,6 +5413,7 @@ async function handleClientSubmit(e){
 async function deleteClient(id){
   const ok = await askConfirm('¿Seguro que querés eliminar este cliente? Esta acción no se puede deshacer.');
   if(!ok) return;
+  if(!dataLoadSafe) return;
   appData.clients = appData.clients.filter(x=>x.id!==id);
   await saveData();
   renderAll();
