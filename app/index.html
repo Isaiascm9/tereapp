@@ -368,6 +368,24 @@ html.dark .catalog-new {color:var(--bg)}
  .catalog-breakdown-desktop {display:none}
  .catalog-actions {grid-column:1/-1}
 }
+/* Alertas de stock en Resumen */
+.stock-alert-card {padding:.85rem 1rem;border:1px solid var(--border)}
+.stock-alert-heading,.stock-alert-heading h3,.stock-alert-groups h4 {display:flex;align-items:center;gap:.5rem}
+.stock-alert-heading {justify-content:space-between;margin-bottom:.55rem}
+.stock-alert-heading h3,.stock-alert-groups h4 {font-size:.9rem;font-weight:600}
+.stock-alert-heading h3 .msi {font-size:20px}
+.stock-alert-groups {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1rem}
+.stock-alert-groups > div:only-child,.stock-alert-groups > div:not([hidden]):has(+[hidden]),.stock-alert-groups > [hidden]+div {grid-column:1/-1}
+.stock-alert-groups > div:not([hidden])+div:not([hidden]) {border-inline-start:1px solid var(--border);padding-inline-start:1rem}
+.stock-alert-count {font-variant-numeric:tabular-nums}
+.stock-alert-groups ul {margin:.15rem 0 0;padding:0;list-style:none}
+.stock-alert-groups li {display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--border);padding:.3rem 0;color:var(--text-secondary);font-size:.8rem;overflow-wrap:anywhere}
+.stock-alert-quantity {white-space:nowrap;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.stock-alert-link {color:var(--accent);text-decoration:underline;font-size:.75rem;padding:.35rem 0 .15rem}
+@media(max-width:639px){
+ .stock-alert-groups {grid-template-columns:minmax(0,1fr);gap:.55rem}
+ .stock-alert-groups > div:not([hidden])+div:not([hidden]) {border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--border);padding-top:.5rem}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -588,15 +606,24 @@ html.dark .catalog-new {color:var(--bg)}
     </div>
   </div>
 
-  <div id="low-stock-banner" class="hidden card p-4 bg-warning-soft border-0">
-    <div class="flex items-start gap-2">
-      <span class="msi" style="font-size:20px">warning</span>
-      <div>
-        <p class="font-medium text-sm">Stock bajo</p>
-        <p id="low-stock-list" class="text-xs mt-1"></p>
+  <section id="low-stock-banner" class="hidden card stock-alert-card" aria-labelledby="stock-alert-title">
+    <div class="stock-alert-heading">
+      <h3 id="stock-alert-title"><span class="msi stock-low-icon" aria-hidden="true">warning</span>Alertas de stock</h3>
+      <button type="button" class="btn-secondary px-3 py-2 text-xs" onclick="openStockAlertFilter('all')">Ver en Stock</button>
+    </div>
+    <div class="stock-alert-groups">
+      <div id="stock-alert-empty">
+        <h4>Agotados <span class="stock-alert-count stock-empty-icon" id="stock-alert-empty-count"></span></h4>
+        <ul id="stock-alert-empty-list"></ul>
+        <button type="button" class="stock-alert-link" aria-label="Ver todos los productos agotados" onclick="openStockAlertFilter('empty')">Ver todos</button>
+      </div>
+      <div id="stock-alert-low">
+        <h4>Stock bajo <span class="stock-alert-count stock-low-icon" id="stock-alert-low-count"></span></h4>
+        <ul id="stock-alert-low-list"></ul>
+        <button type="button" class="stock-alert-link" aria-label="Ver todos los productos con stock bajo" onclick="openStockAlertFilter('low')">Ver todos</button>
       </div>
     </div>
-  </div>
+  </section>
 
   <div id="upcoming-payments-banner" class="hidden card p-4 bg-warning-soft border-0">
     <div class="flex items-start gap-2 mb-2">
@@ -2791,6 +2818,37 @@ function periodLabelSuffix(){
   return '('+dashboardPeriodLabels[dashboardPeriod]+')';
 }
 
+function openStockAlertFilter(filter){
+  document.getElementById('stock-search').value='';
+  stockFilter=filter;
+  switchTab('inventory');
+}
+function renderStockAlerts(){
+  const groups={empty:[],low:[]};
+  for(const product of appData.products){
+    const state=stockState(product);
+    if(state==='empty' || state==='low') groups[state].push(product);
+  }
+  const banner=document.getElementById('low-stock-banner');
+  banner.classList.toggle('hidden',!groups.empty.length && !groups.low.length);
+  for(const [state,products] of Object.entries(groups)){
+    const section=document.getElementById('stock-alert-'+state);
+    section.hidden=!products.length;
+    document.getElementById('stock-alert-'+state+'-count').textContent=products.length;
+    const list=document.getElementById('stock-alert-'+state+'-list');
+    list.replaceChildren();
+    products.sort((a,b)=>a.stock-b.stock || a.name.localeCompare(b.name,'es'));
+    for(const product of products.slice(0,2)){
+      const row=document.createElement('li');
+      const name=cashText(product.name);
+      const quantity=cashText(product.stock+' '+(product.stock===1 ? 'unidad' : 'unidades'));
+      quantity.className='stock-alert-quantity';
+      row.append(name,quantity);
+      list.append(row);
+    }
+  }
+}
+
 function renderDashboard(){
   renderGreeting();
   const range=dashboardRange();
@@ -2814,12 +2872,7 @@ function renderDashboard(){
   document.getElementById('stat-month-expenses').innerText = fmt(expensesTotal);
   document.getElementById('stat-total-stock').innerText = totalStock;
 
-  const low = lowStockProducts();
-  const banner = document.getElementById('low-stock-banner');
-  if(low.length){
-    banner.classList.remove('hidden');
-    document.getElementById('low-stock-list').innerText = low.map(p=>`${p.name} (quedan ${p.stock})`).join(' · ');
-  } else { banner.classList.add('hidden'); }
+  renderStockAlerts();
 
   renderUpcomingPayments();
 
