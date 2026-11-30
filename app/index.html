@@ -458,6 +458,18 @@ html.dark .client-action.btn-primary {color:var(--bg)}
  .cash-period-buttons {grid-template-columns:repeat(3,minmax(0,1fr))}
  .cash-period-header {display:grid}
 }
+/* Gráfico y producto destacado del período de Resumen */
+.dashboard-sales-layout {display:grid;grid-template-columns:minmax(0,3fr) minmax(200px,1fr);gap:.8rem;align-items:stretch}
+.dashboard-sales-card,.dashboard-best-product {min-width:0;padding:1rem}
+.dashboard-chart-frame {position:relative;width:100%;height:205px;margin-top:.5rem}
+.dashboard-chart-empty {display:block;padding:1rem 0}
+.dashboard-best-product {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;text-align:center;overflow-wrap:anywhere}
+.dashboard-best-product > .msi {font-size:26px}
+@media(max-width:767px){
+ .dashboard-sales-layout {grid-template-columns:minmax(0,1fr)}
+ .dashboard-chart-frame {height:175px}
+ .dashboard-best-product {align-items:flex-start;text-align:left}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -705,23 +717,18 @@ html.dark .client-action.btn-primary {color:var(--bg)}
     <div id="upcoming-payments-list" class="space-y-1"></div>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <div class="card p-5 lg:col-span-2">
-      <div class="flex justify-between items-center mb-3">
-        <h3 id="chart-week-title" class="text-sm font-medium t-secondary">Ventas de los últimos 7 días</h3>
-        <select id="chart-week-range" onchange="setWeekChartDays(this.value)" class="input py-1 text-xs w-auto">
-          <option value="7">7 días</option>
-          <option value="14">14 días</option>
-        </select>
-      </div>
-      <div style="height:220px"><canvas id="chart-week"></canvas></div>
-    </div>
-    <div class="card p-5 flex flex-col justify-center items-center text-center">
-      <span class="msi accent mb-2" style="font-size:32px">star</span>
+  <div class="dashboard-sales-layout">
+    <section class="card dashboard-sales-card" aria-labelledby="chart-week-title">
+      <h3 id="chart-week-title" class="text-sm font-medium flex items-center gap-2"><span class="msi accent" aria-hidden="true">bar_chart</span>Ventas del período</h3>
+      <p id="dashboard-chart-range" class="text-xs t-muted"></p>
+      <div id="dashboard-sales-charts"></div>
+    </section>
+    <section class="card dashboard-best-product">
+      <span class="msi accent" aria-hidden="true">star</span>
       <p class="text-xs t-muted uppercase tracking-wide">Producto más vendido</p>
-      <h3 id="top-product-name" class="font-medium text-lg mt-1 t-primary">—</h3>
-      <p id="top-product-qty" class="text-xs t-secondary mt-1"></p>
-    </div>
+      <h3 id="top-product-name" class="font-medium t-primary">—</h3>
+      <p id="top-product-qty" class="text-xs t-secondary"></p>
+    </section>
   </div>
 
   <section class="card sales-history-card" aria-labelledby="sales-history-title">
@@ -3200,8 +3207,7 @@ function renderStockAlerts(){
 function renderDashboard(){
   renderGreeting();
   const range=dashboardRange();
-  const sales=validReportSales(appData.sales);
-  const periodSales=range ? sales.filter(sale=>sale.dateIso>=range.from && sale.dateIso<=range.to) : sales;
+  const periodSales=dashboardSales(range);
   const periodExpenses=range ? expensesOverlapping(range.from,range.to) : appData.expenses;
 
   const salesTotal = periodSales.reduce((a,s)=>a+s.total,0);
@@ -3224,51 +3230,81 @@ function renderDashboard(){
 
   renderUpcomingPayments();
 
-  const qtyByProduct = {};
-  appData.sales.forEach(s=>s.items.forEach(it=>{ qtyByProduct[it.name]=(qtyByProduct[it.name]||0)+it.qty; }));
-  const top = Object.entries(qtyByProduct).sort((a,b)=>b[1]-a[1])[0];
-  document.getElementById('top-product-name').innerText = top ? top[0] : 'Sin ventas todavía';
-  document.getElementById('top-product-qty').innerText = top ? `${top[1]} unidades vendidas` : '';
+  const top=reportProducts(periodSales).most[0];
+  cashEl('top-product-name').textContent=top ? top.name : 'Sin ventas en este período';
+  cashEl('top-product-qty').textContent=top ? top.qty+' '+(top.qty===1 ? 'unidad' : 'unidades')+' en el período' : '';
 
-  renderCharts();
+  renderCharts(range,periodSales);
 }
 
-let weekChart;
-let weekChartDays = 7;
-
-function lastNDays(n){
-  const days=[];
-  for(let i=n-1;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); days.push(isoDate(d)); }
-  return days;
+let dashboardCharts=[];
+function dashboardSales(range){
+  const sales=validReportSales(appData.sales);
+  return range ? sales.filter(sale=>sale.dateIso>=range.from && sale.dateIso<=range.to) : sales;
 }
-function salesTotalByDay(days){
-  return days.map(iso => appData.sales.filter(s=>s.dateIso===iso).reduce((a,s)=>a+s.total,0));
-}
-
 function chartColors(){
   const style = getComputedStyle(document.documentElement);
   return { accent: style.getPropertyValue('--accent').trim(), text: style.getPropertyValue('--text-secondary').trim(), grid: style.getPropertyValue('--border').trim() };
 }
 
-function setWeekChartDays(n){
-  weekChartDays = parseInt(n);
-  renderCharts();
-}
-function renderCharts(){
-  const c = chartColors();
-
-  document.getElementById('chart-week-title').innerText = `Ventas de los últimos ${weekChartDays} días`;
-  const daysA = lastNDays(weekChartDays);
-  const labelsA = daysA.map(d=>displayDate(d).slice(0,5));
-  const dataA = salesTotalByDay(daysA);
-  const ctx1 = document.getElementById('chart-week');
-  if(ctx1 && window.Chart){
-    if(weekChart) weekChart.destroy();
-    weekChart = new Chart(ctx1, { type:'bar', data:{ labels:labelsA, datasets:[{ data:dataA, backgroundColor:c.accent, borderRadius:4 }]},
-      options:{ plugins:{legend:{display:false}}, scales:{ x:{ ticks:{color:c.text}, grid:{display:false} }, y:{ ticks:{color:c.text}, grid:{color:c.grid} } } } });
+function renderCharts(range=dashboardRange(),sales=dashboardSales(range)){
+  const container=cashEl('dashboard-sales-charts');
+  for(const chart of dashboardCharts) chart.destroy();
+  dashboardCharts=[];
+  container.replaceChildren();
+  const dates=sales.map(sale=>sale.dateIso).sort();
+  const from=range?.from || dates[0];
+  const to=range?.to || dates.at(-1);
+  cashEl('dashboard-chart-range').textContent=from && to ?
+    (from===to ? displayDate(to) : 'Del '+displayDate(from)+' al '+displayDate(to)) : 'Historial activo';
+  if(!sales.length){
+    const empty=cashText('Sin ventas en este período.');
+    empty.className='text-sm t-muted dashboard-chart-empty';
+    container.append(empty);
+    return;
   }
-
-
+  const days=(Date.parse(to)-Date.parse(from))/86400000+1;
+  const size=days<=14 ? 1 : 7*Math.ceil(days/98);
+  const timeline=reportTimeline(sales,from,to,size);
+  const colors=chartColors();
+  const currencies=[...reportCurrencyTotals(sales).keys()].sort();
+  const shortDate=iso=>iso.slice(8,10)+'/'+iso.slice(5,7);
+  const labels=timeline.map(group=>shortDate(group.start));
+  for(const currency of currencies){
+    if(currencies.length>1){
+      const title=cashText(currency);
+      title.className='block text-xs t-muted mt-2';
+      container.append(title);
+    }
+    const points=timeline.map(group=>group.totals.get(currency)?.total || 0);
+    if(!window.Chart){
+      container.append(reportBars(timeline.map((group,i)=>({label:displayDate(group.start),value:points[i],detail:reportMoney(points[i],currency)})),'Sin ventas.'));
+      continue;
+    }
+    const frame=document.createElement('div');
+    frame.className='dashboard-chart-frame';
+    const canvas=document.createElement('canvas');
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label','Ventas del período en '+currency);
+    canvas.textContent=labels.map((label,index)=>label+': '+reportMoney(points[index],currency)).join(' · ');
+    frame.append(canvas);
+    container.append(frame);
+    const chart=new window.Chart(canvas,{
+      type:'bar',
+      data:{labels,datasets:[{data:points,backgroundColor:colors.accent,borderRadius:4,maxBarThickness:88}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{
+          title(items){
+            const group=timeline[items[0].dataIndex];
+            return group.start===group.end ? displayDate(group.start) : displayDate(group.start)+' al '+displayDate(group.end);
+          },
+          label:item=>reportMoney(item.parsed.y,currency)
+        }}},
+        scales:{x:{ticks:{color:colors.text,autoSkip:true,maxRotation:0},grid:{display:false}},
+          y:{beginAtZero:true,ticks:{color:colors.text},grid:{color:colors.grid},title:{display:true,text:currency,color:colors.text}}}}
+    });
+    dashboardCharts.push(chart);
+  }
 }
 
 let salesPage=1;
@@ -5940,10 +5976,10 @@ function reportProducts(sales){
   const top = [...revenue].map(([currency,items])=>[currency,[...items.values()].sort((a,b)=>b.value-a.value).slice(0,5)]);
   return {most,slow,top};
 }
-function reportTimeline(sales,from,to){
+function reportTimeline(sales,from,to,bucketSize){
   const dayNumber = iso => Date.parse(iso)/86400000;
   const days = dayNumber(to)-dayNumber(from)+1;
-  const size = Math.max(1,Math.ceil(days/14));
+  const size = bucketSize ?? Math.max(1,Math.ceil(days/14));
   const groups = Array.from({length:Math.ceil(days/size)},(_,index)=>{
     const start = offsetCalendarDay(from,index*size);
     return {start,end:offsetCalendarDay(from,Math.min((index+1)*size,days)-1),sales:[]};
