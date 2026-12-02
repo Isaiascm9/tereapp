@@ -476,7 +476,6 @@ html.dark .client-action.btn-primary {color:var(--bg)}
 .cash-motion-buttons button[aria-pressed="true"] {background:var(--accent);color:var(--surface)}
 .cash-motion-mobile {display:none}
 .cash-motion-total:not([hidden]) {padding:.6rem;background:var(--surface-alt);border-radius:8px;margin-bottom:.6rem}
-.cash-motion-amounts {display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin-top:.25rem;font-variant-numeric:tabular-nums}
 .cash-flow-shortcut {display:inline-flex;align-items:center;gap:.2rem;color:var(--text-muted);font-size:.75rem;text-decoration:underline;text-underline-offset:2px;margin-bottom:.25rem}
 .cash-flow-shortcut .msi {font-size:13px;color:var(--accent)}
 @media(max-width:639px){
@@ -1069,7 +1068,7 @@ html.dark .client-action.btn-primary {color:var(--bg)}
           <option value="transfer">Traspasos</option><option value="reserve">Apartados</option>
         </select>
       </label>
-      <div id="cash-motion-total" class="cash-motion-total t-muted text-sm" aria-live="polite" hidden></div>
+      <div id="cash-period-ves-balance" class="cash-motion-total font-semibold t-primary text-sm" aria-live="polite" hidden></div>
       <div id="cash-movements" class="space-y-2"></div>
     </div>
   </div>
@@ -2313,53 +2312,13 @@ function cashFlowKind(entry){
   if(entry.legs.some(leg=>leg.amount<0)) return 'outgoing';
   return '';
 }
-function renderCashMovementTotal(totalsByCurrency,rates){
-  const total=cashEl('cash-motion-total');
-  const flow=cashMovementFilter;
-  total.replaceChildren();
-  total.hidden=!cashState.ready || (flow!=='incoming' && flow!=='outgoing');
-  if(total.hidden) return;
-  const label=cashText(flow==='incoming' ? 'Total de entradas del período' : 'Total de salidas del período');
-  label.className='font-semibold';
-  const values=document.createElement('div');
-  values.className='cash-motion-amounts';
-  for(const [currency,totals] of totalsByCurrency){
-    const value=document.createElement('div');
-    value.append(cashText(currency+' · '));
-    appendCashAmount(value,totals[flow],currency,rates);
-    values.append(value);
-  }
-  total.append(label,values);
-
-  const ves=totalsByCurrency.get('VES');
-  if(ves){
-    const closing=document.createElement('p');
-    closing.className='mt-2 font-semibold t-primary';
-    closing.textContent='Saldo final en bolívares: '+cashMoney(ves.total,'VES');
-    total.append(closing);
-  }
-
-  if(cashEl('cash-currency').value!=='all') return;
-  let equivalent=0;
-  let converted=false;
-  const missing=[];
-  for(const [currency,totals] of totalsByCurrency){
-    const amount=totals[flow];
-    if(amount===0) continue;
-    const ves=cashEquivalent(amount,currency,rates);
-    if(ves===null){
-      missing.push(currency);
-      continue;
-    }
-    equivalent+=ves;
-    converted ||= currency!=='VES';
-  }
-  const line=document.createElement('p');
-  line.className='mt-2 font-semibold t-primary';
-  line.textContent='Total equivalente en bolívares: '+(missing.length
-    ? 'No disponible. Falta la tasa para '+missing.join(', ')+'.'
-    : (converted ? '≈ ' : '')+cashMoney(Math.round(equivalent),'VES'));
-  total.append(line);
+function renderCashPeriodBalance(totalsByCurrency,from,to){
+  const balance=cashEl('cash-period-ves-balance');
+  balance.hidden=!cashState.ready;
+  if(balance.hidden) return;
+  const ves=totalsByCurrency.get('VES') ??
+    cashTotals(cashState.accounts,cashState.movements,to,'VES',from);
+  balance.textContent='Saldo del período en bolívares: '+cashMoney(ves.total,'VES');
 }
 function renderCash(){
   if(!cashEl('cash-from')) return;
@@ -2422,7 +2381,7 @@ function renderCash(){
   cashEl('cash-summary').innerHTML = [['Saldo inicial','initial'],['Entradas','incoming'],
     ['Salidas','outgoing'],['Saldo final','total']].map(([label,key]) => tile(label,key,'')).join('');
   renderCashRates();
-  renderCashMovementTotal(totalsByCurrency,rates);
+  renderCashPeriodBalance(totalsByCurrency,from,to);
   const accounts = cashEl('cash-accounts');
   const rows = cashEl('cash-movements');
   accounts.replaceChildren();
