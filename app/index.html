@@ -2330,6 +2330,28 @@ function renderCashMovementTotal(totalsByCurrency,rates){
     values.append(value);
   }
   total.append(label,values);
+
+  if(cashEl('cash-currency').value!=='all') return;
+  let equivalent=0;
+  let converted=false;
+  const missing=[];
+  for(const [currency,totals] of totalsByCurrency){
+    const amount=totals[flow];
+    if(amount===0) continue;
+    const ves=cashEquivalent(amount,currency,rates);
+    if(ves===null){
+      missing.push(currency);
+      continue;
+    }
+    equivalent+=ves;
+    converted ||= currency!=='VES';
+  }
+  const line=document.createElement('p');
+  line.className='mt-2 font-semibold t-primary';
+  line.textContent='Total equivalente en bolívares: '+(missing.length
+    ? 'No disponible. Falta la tasa para '+missing.join(', ')+'.'
+    : (converted ? '≈ ' : '')+cashMoney(Math.round(equivalent),'VES'));
+  total.append(line);
 }
 function renderCash(){
   if(!cashEl('cash-from')) return;
