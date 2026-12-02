@@ -2331,6 +2331,14 @@ function renderCashMovementTotal(totalsByCurrency,rates){
   }
   total.append(label,values);
 
+  const ves=totalsByCurrency.get('VES');
+  if(ves){
+    const closing=document.createElement('p');
+    closing.className='mt-2 font-semibold t-primary';
+    closing.textContent='Saldo final en bolívares: '+cashMoney(ves.total,'VES');
+    total.append(closing);
+  }
+
   if(cashEl('cash-currency').value!=='all') return;
   let equivalent=0;
   let converted=false;
