@@ -1036,6 +1036,7 @@ html.dark .client-action.btn-primary {color:var(--bg)}
     <div class="cash-rate-grid" id="cash-rates" role="group" aria-label="Tasa de referencia"></div>
   </div>
   <p id="cash-status" class="text-sm t-muted" role="status"></p>
+  <h3 class="text-sm font-medium">Saldos actuales</h3>
   <div id="cash-balances" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
   <p id="cash-equivalent" class="text-sm t-muted" hidden></p>
   <div class="card p-4">
@@ -2314,7 +2315,7 @@ function cashFlowKind(entry){
 }
 function renderCashPeriodBalance(totalsByCurrency,from,to,rates){
   const balance=cashEl('cash-period-ves-balance');
-  balance.hidden=!cashState.ready;
+  balance.hidden=!cashState.ready || !['incoming','outgoing'].includes(cashMovementFilter);
   if(balance.hidden) return;
   const closing=currency=>(totalsByCurrency.get(currency) ??
     cashTotals(cashState.accounts,cashState.movements,to,currency,from)).total;
@@ -2325,10 +2326,13 @@ function renderCashPeriodBalance(totalsByCurrency,from,to,rates){
   const local=document.createElement('div');
   const equivalent=cashText(' · '+reference);
   equivalent.className='t-muted font-normal';
+  const heading=document.createElement('div');
+  heading.className='text-xs t-muted mb-1';
+  heading.textContent=to===todayIso() ? 'Saldo actual' : 'Saldo al cierre del '+displayDate(to);
   local.append(cashText('Saldo en bolívares: '+cashMoney(ves,'VES')),equivalent);
   const dollars=cashText('Saldo en dólares: '+cashMoney(usd,'USD'));
   dollars.className='block';
-  balance.replaceChildren(local,dollars);
+  balance.replaceChildren(heading,local,dollars);
 }
 function renderCash(){
   if(!cashEl('cash-from')) return;
@@ -2346,35 +2350,38 @@ function renderCash(){
   const accountsInRange = cashState.accounts.filter(account => account.opened <= to);
   const currencies = showAll ? [...new Set(['USD','VES',...accountsInRange.map(account => account.currency)])] : [filter];
   const totalsByCurrency = new Map();
-  const missing = [];
-  let totalEquivalent = 0;
-  let converted = false;
   for(const currency of currencies){
-    const amounts = cashTotals(cashState.accounts,cashState.movements,to,currency,from);
+    const amounts=cashTotals(cashState.accounts,cashState.movements,to,currency,from);
     totalsByCurrency.set(currency,amounts);
     for(const [id,value] of amounts.balances) balances.set(id,value);
-    if(!showAll || currency === 'VES'){
-      totalEquivalent += amounts.total;
-      continue;
-    }
-    if(![...amounts.balances.values()].some(account => account.balance !== 0)) continue;
-    const equivalent = cashEquivalent(amounts.total,currency,rates);
-    if(equivalent === null) missing.push(currency);
+  }
+  const today=todayIso();
+  const currentCurrencies=showAll ? [...new Set(['USD','VES',...cashState.accounts.filter(account=>account.opened<=today).map(account=>account.currency)])] : [filter];
+  const currentTotals=new Map(currentCurrencies.map(currency=>[currency,
+    to===today && totalsByCurrency.has(currency) ? totalsByCurrency.get(currency) :
+      cashTotals(cashState.accounts,cashState.movements,today,currency)]));
+  const missing=[];
+  let totalEquivalent=0;
+  let converted=false;
+  if(showAll) for(const [currency,amounts] of currentTotals){
+    if(!amounts.total) continue;
+    const equivalent=cashEquivalent(amounts.total,currency,rates);
+    if(equivalent===null) missing.push(currency);
     else{
-      converted = true;
-      totalEquivalent += equivalent;
+      converted ||= currency!=='VES';
+      totalEquivalent+=equivalent;
     }
   }
   cashEl('cash-range-label').textContent = from === to ? displayDate(to) : displayDate(from) + ' al ' + displayDate(to);
   cashEl('cash-status').textContent = cashState.error || (cashState.ready ? '' : 'Cargando datos de Caja…');
   const equivalent = cashEl('cash-equivalent');
   equivalent.hidden = !cashState.ready || !showAll || (!converted && !missing.length);
-  equivalent.textContent = 'Equivalente del saldo total en VES: ' +
+  equivalent.textContent = 'Equivalente del saldo actual en VES: ' +
     (missing.length ? 'no disponible. Falta la tasa para ' + missing.join(', ') + '.' :
       '≈ ' + cashMoney(Math.round(totalEquivalent),'VES') + ' con las tasas mostradas arriba.');
-  const tile = (label,key,css) => {
-    const values = cashState.ready ? currencies.map(currency=>{
-      const amount = totalsByCurrency.get(currency)[key];
+  const tile = (label,key,css,amounts=totalsByCurrency) => {
+    const values = cashState.ready ? [...amounts].map(([currency,totals])=>{
+      const amount = totals[key];
       const reference = currency === 'VES' ? '<span class="cash-reference t-muted">' + cashVesReference(amount,rates) + '</span>' : '';
       return '<div><div class="flex items-baseline gap-x-2 flex-wrap"><span class="text-xs t-muted">' + currency +
         '</span><span class="cash-amount-value text-lg font-semibold">' + cashMoney(amount,currency) +
@@ -2387,9 +2394,9 @@ function renderCash(){
     return '<div class="'+css+'">'+heading+values+'</div>';
   };
   cashEl('cash-balances').innerHTML = [['Disponible','available'],['Apartado','reserved'],['Saldo total','total']]
-    .map(([label,key]) => tile(label,key,'card p-4')).join('');
+    .map(([label,key]) => tile(label,key,'card p-4',currentTotals)).join('');
   cashEl('cash-summary').innerHTML = [['Saldo inicial','initial'],['Entradas','incoming'],
-    ['Salidas','outgoing'],['Saldo final','total']].map(([label,key]) => tile(label,key,'')).join('');
+    ['Salidas','outgoing'],[to===today ? 'Saldo final' : 'Saldo al cierre del '+displayDate(to),'total']].map(([label,key]) => tile(label,key,'')).join('');
   renderCashRates();
   renderCashPeriodBalance(totalsByCurrency,from,to,rates);
   const accounts = cashEl('cash-accounts');
