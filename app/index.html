@@ -2312,13 +2312,23 @@ function cashFlowKind(entry){
   if(entry.legs.some(leg=>leg.amount<0)) return 'outgoing';
   return '';
 }
-function renderCashPeriodBalance(totalsByCurrency,from,to){
+function renderCashPeriodBalance(totalsByCurrency,from,to,rates){
   const balance=cashEl('cash-period-ves-balance');
   balance.hidden=!cashState.ready;
   if(balance.hidden) return;
-  const ves=totalsByCurrency.get('VES') ??
-    cashTotals(cashState.accounts,cashState.movements,to,'VES',from);
-  balance.textContent='Saldo del período en bolívares: '+cashMoney(ves.total,'VES');
+  const closing=currency=>(totalsByCurrency.get(currency) ??
+    cashTotals(cashState.accounts,cashState.movements,to,currency,from)).total;
+  const ves=closing('VES'), usd=closing('USD');
+  const reference=Number.isFinite(rates.USD) && rates.USD>0
+    ? cashReferenceAmount(ves,{amount:rates.USD,currency:'USD'})+' al BCV'
+    : 'Dólar BCV sin datos';
+  const local=document.createElement('div');
+  const equivalent=cashText(' · '+reference);
+  equivalent.className='t-muted font-normal';
+  local.append(cashText('Saldo en bolívares: '+cashMoney(ves,'VES')),equivalent);
+  const dollars=cashText('Saldo en dólares: '+cashMoney(usd,'USD'));
+  dollars.className='block';
+  balance.replaceChildren(local,dollars);
 }
 function renderCash(){
   if(!cashEl('cash-from')) return;
@@ -2381,7 +2391,7 @@ function renderCash(){
   cashEl('cash-summary').innerHTML = [['Saldo inicial','initial'],['Entradas','incoming'],
     ['Salidas','outgoing'],['Saldo final','total']].map(([label,key]) => tile(label,key,'')).join('');
   renderCashRates();
-  renderCashPeriodBalance(totalsByCurrency,from,to);
+  renderCashPeriodBalance(totalsByCurrency,from,to,rates);
   const accounts = cashEl('cash-accounts');
   const rows = cashEl('cash-movements');
   accounts.replaceChildren();
