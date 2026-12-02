@@ -470,6 +470,19 @@ html.dark .client-action.btn-primary {color:var(--bg)}
  .dashboard-chart-frame {height:175px}
  .dashboard-best-product {align-items:flex-start;text-align:left}
 }
+/* Filtros de movimientos de Caja */
+.cash-motion-buttons {display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.65rem}
+.cash-motion-buttons button {padding:.35rem .6rem;font-size:.75rem;min-height:32px}
+.cash-motion-buttons button[aria-pressed="true"] {background:var(--accent);color:var(--surface)}
+.cash-motion-mobile {display:none}
+.cash-motion-total:not([hidden]) {padding:.6rem;background:var(--surface-alt);border-radius:8px;margin-bottom:.6rem}
+.cash-motion-amounts {display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin-top:.25rem;font-variant-numeric:tabular-nums}
+.cash-flow-shortcut {display:inline-flex;align-items:center;gap:.2rem;color:var(--text-muted);font-size:.75rem;text-decoration:underline;text-underline-offset:2px;margin-bottom:.25rem}
+.cash-flow-shortcut .msi {font-size:13px;color:var(--accent)}
+@media(max-width:639px){
+ .cash-motion-buttons {display:none}
+ .cash-motion-mobile {display:block;margin-bottom:.65rem}
+}
 </style>
 </head>
 <body class="min-h-screen pb-24 sm:pb-16">
@@ -1043,6 +1056,20 @@ html.dark .client-action.btn-primary {color:var(--bg)}
         <h3 class="font-medium">Movimientos del período</h3>
         <button type="button" class="btn-primary px-3 py-2 text-xs" onclick="openCashMovement()">Nuevo movimiento</button>
       </div>
+      <div id="cash-motion-filters" class="cash-motion-buttons" role="group" aria-label="Tipo de movimiento">
+        <button type="button" class="btn-secondary" data-cash-motion="all" onclick="setCashMovementFilter('all')">Todos</button>
+        <button type="button" class="btn-secondary" data-cash-motion="incoming" onclick="setCashMovementFilter('incoming')">Entradas</button>
+        <button type="button" class="btn-secondary" data-cash-motion="outgoing" onclick="setCashMovementFilter('outgoing')">Salidas</button>
+        <button type="button" class="btn-secondary" data-cash-motion="transfer" onclick="setCashMovementFilter('transfer')">Traspasos</button>
+        <button type="button" class="btn-secondary" data-cash-motion="reserve" onclick="setCashMovementFilter('reserve')">Apartados</button>
+      </div>
+      <label class="cash-motion-mobile text-xs t-muted">Tipo de movimiento
+        <select class="input" id="cash-movement-filter" onchange="setCashMovementFilter(this.value)">
+          <option value="all">Todos</option><option value="incoming">Entradas</option><option value="outgoing">Salidas</option>
+          <option value="transfer">Traspasos</option><option value="reserve">Apartados</option>
+        </select>
+      </label>
+      <div id="cash-motion-total" class="cash-motion-total t-muted text-sm" aria-live="polite" hidden></div>
       <div id="cash-movements" class="space-y-2"></div>
     </div>
   </div>
@@ -2272,8 +2299,43 @@ function renderCashRates(){
     button.children[2].textContent=rate?.updatedAt ? formatDateTime(rate.updatedAt) : 'Sin datos';
   });
 }
+let cashMovementFilter='all';
+function setCashMovementFilter(filter,scroll=false){
+  cashMovementFilter=filter;
+  renderCash();
+  if(scroll) cashEl('cash-movements').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function cashFlowKind(entry){
+  if(entry.kind==='transfer') return 'transfer';
+  if(entry.kind==='reserve' || entry.kind==='release') return 'reserve';
+  if(entry.kind==='opening') return 'opening';
+  if(entry.legs.some(leg=>leg.amount>0)) return 'incoming';
+  if(entry.legs.some(leg=>leg.amount<0)) return 'outgoing';
+  return '';
+}
+function renderCashMovementTotal(totalsByCurrency,rates){
+  const total=cashEl('cash-motion-total');
+  const flow=cashMovementFilter;
+  total.replaceChildren();
+  total.hidden=!cashState.ready || (flow!=='incoming' && flow!=='outgoing');
+  if(total.hidden) return;
+  const label=cashText(flow==='incoming' ? 'Total de entradas del período' : 'Total de salidas del período');
+  label.className='font-semibold';
+  const values=document.createElement('div');
+  values.className='cash-motion-amounts';
+  for(const [currency,totals] of totalsByCurrency){
+    const value=document.createElement('div');
+    value.append(cashText(currency+' · '));
+    appendCashAmount(value,totals[flow],currency,rates);
+    values.append(value);
+  }
+  total.append(label,values);
+}
 function renderCash(){
   if(!cashEl('cash-from')) return;
+  cashEl('cash-movement-filter').value=cashMovementFilter;
+  for(const button of document.querySelectorAll('[data-cash-motion]'))
+    button.setAttribute('aria-pressed',String(button.dataset.cashMotion===cashMovementFilter));
   for(const button of document.querySelectorAll('[data-cash-period]'))
     button.setAttribute('aria-pressed',String(button.dataset.cashPeriod===cashPeriod));
   for(const button of document.querySelectorAll('[data-cash-export]')) button.disabled=!cashState.ready;
@@ -2319,13 +2381,18 @@ function renderCash(){
         '</span><span class="cash-amount-value text-lg font-semibold">' + cashMoney(amount,currency) +
         '</span></div>' + reference + '</div>';
     }).join('') : '<p class="text-lg">—</p>';
-    return '<div class="' + css + '"><p class="text-xs t-muted mb-1">' + label + '</p>' + values + '</div>';
+    const flow=key==='incoming' || key==='outgoing';
+    const heading=flow ? '<button type="button" class="cash-flow-shortcut" onclick="setCashMovementFilter(\''+key+'\',true)">'+label+
+      '<span class="msi" aria-hidden="true">arrow_downward</span></button>' :
+      '<p class="text-xs t-muted mb-1">'+label+'</p>';
+    return '<div class="'+css+'">'+heading+values+'</div>';
   };
   cashEl('cash-balances').innerHTML = [['Disponible','available'],['Apartado','reserved'],['Saldo total','total']]
     .map(([label,key]) => tile(label,key,'card p-4')).join('');
   cashEl('cash-summary').innerHTML = [['Saldo inicial','initial'],['Entradas','incoming'],
     ['Salidas','outgoing'],['Saldo final','total']].map(([label,key]) => tile(label,key,'')).join('');
   renderCashRates();
+  renderCashMovementTotal(totalsByCurrency,rates);
   const accounts = cashEl('cash-accounts');
   const rows = cashEl('cash-movements');
   accounts.replaceChildren();
@@ -2352,7 +2419,8 @@ function renderCash(){
   if(!accounts.children.length) accounts.append(cashText('No hay cuentas abiertas para este período.'));
   const accountMap = new Map(cashState.accounts.map(account => [account.id,account]));
   const movements = cashState.movements.filter(row => row.date >= from && row.date <= to &&
-    row.legs.some(leg => balances.has(leg.account)))
+    row.legs.some(leg => balances.has(leg.account)) &&
+    (cashMovementFilter==='all' || cashFlowKind(row)===cashMovementFilter))
     .sort((a,b) => b.date.localeCompare(a.date) || b.updatedAt - a.updatedAt);
   for(const entry of movements){
     const row = cashRow(rows);
@@ -2379,7 +2447,7 @@ function renderCash(){
     }
     row.append(actions);
   }
-  if(!rows.children.length) rows.append(cashText('No hay movimientos en este período.'));
+  if(!rows.children.length) rows.append(cashText('No hay movimientos para este filtro y período.'));
 }
 function cashText(text){
   const span = document.createElement('span');
