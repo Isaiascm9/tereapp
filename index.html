@@ -1725,18 +1725,20 @@
                 .filter(Boolean);
             if (items.length === 0) return [];
 
-            const notional = items.reduce((sum, i) => sum + (i.comp.price * i.qty), 0) || 1;
-            const bundleBatchId = mainCartItemId + '-bundle-' + Date.now();
+            const notional = items.reduce((sum, i) => sum + (i.comp.price * i.qty), 0);
+            const bundleBatchId = mainCartItemId + '-bundle-' + crypto.randomUUID();
 
             return items.map(i => {
                 const finalQty = i.qty * multiplier;
-                const share = (i.comp.price * i.qty) / notional;
+                const share = notional ? (i.comp.price * i.qty) / notional : 1 / items.length;
                 const allocatedTotal = bundleProduct.price * share * multiplier;
                 const unitPrice = allocatedTotal / finalQty;
                 return {
                     id: i.comp.id + '-bundle-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
                     parentCartItemId: mainCartItemId,
                     addonBatchId: bundleBatchId,
+                    bundleName: bundleProduct.name,
+                    bundleComponentName: i.comp.name,
                     productId: i.comp.id,
                     name: `${i.comp.name} (${bundleProduct.name})`,
                     price: unitPrice,
@@ -2197,6 +2199,55 @@
             updateCartUI();
         }
 
+        function isBundleCartLine(item) {
+            return item.parentCartItemId && item.addonBatchId?.startsWith(item.parentCartItemId + '-bundle-');
+        }
+
+        function renderCartBundle(items) {
+            const first = items[0];
+            const savedName = first.name.lastIndexOf(' (');
+            const product = products.find(p => p.isBundle && p.id === first.parentCartItemId.replace(/-\d+$/, ''));
+            const name = first.bundleName || product?.name || (savedName >= 0 ? first.name.slice(savedName + 2, -1) : 'Combo');
+            const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+            const totalVES = items.every(item => item.priceVES)
+                ? items.reduce((sum, item) => sum + item.priceVES * item.qty, 0)
+                : null;
+            const row = document.createElement('div');
+            row.className = 'p-3 bg-white rounded-xl border border-gray-100 shadow-xs';
+            row.innerHTML = `
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img alt="" class="w-16 h-16 object-cover rounded-lg shrink-0">
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900"></h4>
+                            <p class="text-sm text-satin-700 font-semibold">${currencySymbol(first.currency)}${total.toFixed(2)}</p>
+                            ${totalVES === null ? '' : `<p class="text-xs text-slate-400">Bs. ${totalVES.toLocaleString('es-VE', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>`}
+                        </div>
+                    </div>
+                    <button type="button" aria-label="Quitar combo" class="w-7 h-7 shrink-0 bg-rose-50 hover:bg-rose-100 rounded-lg text-rose-500 flex items-center justify-center cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <div class="mt-3 pt-2 border-t border-gray-100">
+                    <p class="text-xs font-bold text-slate-900">Incluye</p>
+                    <ul class="text-xs text-slate-600 space-y-0.5"></ul>
+                </div>
+            `;
+            const image = row.querySelector('img');
+            if (first.image) image.src = first.image;
+            else image.hidden = true;
+            row.querySelector('h4').textContent = name;
+            row.querySelector('button').addEventListener('click', () => removeAddonBlock(first.addonBatchId));
+            const list = row.querySelector('ul');
+            for (const item of items) {
+                const suffix = ` (${name})`;
+                const component = item.bundleComponentName
+                    || (item.name.endsWith(suffix) ? item.name.slice(0, -suffix.length) : item.name);
+                const li = document.createElement('li');
+                li.textContent = `${item.qty} × ${component}`;
+                list.appendChild(li);
+            }
+            return row;
+        }
+
         function updateCartUI() {
             saveCartToStorage();
             const totalCount = cart.reduce((sum, item) => sum + item.qty, 0);
@@ -2246,7 +2297,18 @@
             }
 
             container.innerHTML = '';
+            const bundles = new Map();
+            for (const item of cart) {
+                if (!isBundleCartLine(item)) continue;
+                if (!bundles.has(item.addonBatchId)) bundles.set(item.addonBatchId, []);
+                bundles.get(item.addonBatchId).push(item);
+            }
             cart.forEach(item => {
+                if (isBundleCartLine(item)) {
+                    const bundle = bundles.get(item.addonBatchId);
+                    if (bundle[0] === item) container.appendChild(renderCartBundle(bundle));
+                    return;
+                }
                 const row = document.createElement('div');
                 row.className = "flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-gray-100 shadow-xs";
                 const isAddon = !!item.parentCartItemId;
