@@ -2219,8 +2219,25 @@
             return matches ? quantity : 1;
         }
 
+        function changeCartBundleQty(batchId, delta) {
+            const items = cart.filter(item => item.addonBatchId === batchId && isBundleCartLine(item));
+            if (!items.length) return;
+            const quantity = cartBundleQuantity(items);
+            const nextQuantity = quantity + delta;
+            if (nextQuantity <= 0) {
+                removeAddonBlock(batchId);
+                return;
+            }
+            for (const item of items) {
+                item.qty = (item.qty / quantity) * nextQuantity;
+                item.bundleQty = nextQuantity;
+            }
+            updateCartUI();
+        }
+
         function renderCartBundle(items) {
             const first = items[0];
+            const quantity = cartBundleQuantity(items);
             const savedName = first.name.lastIndexOf(' (');
             const product = products.find(p => p.isBundle && p.id === first.parentCartItemId.replace(/-\d+$/, ''));
             const name = first.bundleName || product?.name || (savedName >= 0 ? first.name.slice(savedName + 2, -1) : 'Combo');
@@ -2238,6 +2255,11 @@
                             <h4 class="text-sm font-bold text-slate-900"></h4>
                             <p class="text-sm text-satin-700 font-semibold">${currencySymbol(first.currency)}${total.toFixed(2)}</p>
                             ${totalVES === null ? '' : `<p class="text-xs text-slate-400">Bs. ${totalVES.toLocaleString('es-VE', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</p>`}
+                            <div class="flex items-center gap-2 mt-1.5">
+                                <button type="button" data-bundle-step="-1" aria-label="Reducir cantidad del combo" class="w-6 h-6 bg-gray-100 hover:bg-gray-200 rounded text-slate-700 font-bold flex items-center justify-center text-xs cursor-pointer">−</button>
+                                <span class="text-xs font-bold w-4 text-center">${quantity}</span>
+                                <button type="button" data-bundle-step="1" aria-label="Aumentar cantidad del combo" class="w-6 h-6 bg-gray-100 hover:bg-gray-200 rounded text-slate-700 font-bold flex items-center justify-center text-xs cursor-pointer">+</button>
+                            </div>
                         </div>
                     </div>
                     <button type="button" aria-label="Quitar combo" class="w-7 h-7 shrink-0 bg-rose-50 hover:bg-rose-100 rounded-lg text-rose-500 flex items-center justify-center cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
@@ -2251,7 +2273,10 @@
             if (first.image) image.src = first.image;
             else image.hidden = true;
             row.querySelector('h4').textContent = name;
-            row.querySelector('button').addEventListener('click', () => removeAddonBlock(first.addonBatchId));
+            row.querySelector('[aria-label="Quitar combo"]').addEventListener('click', () => removeAddonBlock(first.addonBatchId));
+            row.querySelectorAll('[data-bundle-step]').forEach(button => {
+                button.addEventListener('click', () => changeCartBundleQty(first.addonBatchId, Number(button.dataset.bundleStep)));
+            });
             const list = row.querySelector('ul');
             for (const item of items) {
                 const suffix = ` (${name})`;
