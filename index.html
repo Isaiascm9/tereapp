@@ -303,6 +303,10 @@
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Celular <span class="text-rose-500">*</span></label>
                         <input type="tel" id="client-phone" placeholder="Número de celular" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-satin-600">
                     </div>
+                    <div id="client-email-wrap">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1"><span id="client-email-label">Correo</span> <span id="client-email-star" class="text-rose-500">*</span></label>
+                        <input type="email" id="client-email" placeholder="tucorreo@ejemplo.com" autocomplete="email" autocapitalize="none" autocorrect="off" maxlength="120" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-satin-600">
+                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Dirección / Agencia <span class="text-rose-500">*</span></label>
                         <input type="text" id="client-address" placeholder="Escribe tu dirección o agencia" class="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-satin-600">
@@ -321,6 +325,7 @@
         </div>
 
         <div class="max-w-2xl mx-auto w-full border-t border-gray-100 p-4 bg-white">
+            <div id="turnstile-box" style="display:flex;justify-content:center;"></div>
             <button onclick="handleWhatsAppClick()" class="w-full py-3.5 px-4 rounded-xl bg-madera hover:bg-arena active:bg-arena active:scale-[0.98] text-arena hover:text-madera active:text-madera font-bold text-sm shadow-md flex items-center justify-between transition-all cursor-pointer">
                 <span id="final-item-count" class="bg-satin-900 text-arena px-2.5 py-1 rounded-lg text-xs">0</span>
                 <span>Hacer pedido por WhatsApp</span>
@@ -1900,6 +1905,98 @@
             setTimeout(() => drawer.classList.add('hidden'), 300);
         }
 
+        // ============ PEDIDOS (se mandan al Worker, protegidos con Turnstile) ============
+        // El pedido ya NO se escribe directo en Firestore (las reglas no lo
+        // permiten, para que nadie pueda llenar tu lista de pedidos falsos):
+        // se lo manda al Worker, que comprueba que seas una persona real
+        // (Turnstile), valida los datos, lo guarda y te manda la notificación.
+        // Si el Worker está caído o sin internet, no debe frenar la compra:
+        // el mensaje de WhatsApp sale igual, y esto corre "en paralelo".
+        const NOTIFY_WORKER_URL = 'https://tereapp-notificaciones.isaiascontreras60.workers.dev';
+
+        // ============ ORIGEN DE LA VISITA (?ref=) ============
+        // Si el link trae ?ref=algo (por ejemplo desde un anuncio o un bot), se
+        // guarda 30 días en este navegador — así aunque el cliente navegue por
+        // el catálogo, vuelva otro día o cambie de página, el pedido conserva
+        // de dónde vino. Si llega por otro ref, se queda el más reciente.
+        const REF_STORAGE_KEY = 'terea_ref_v1';
+        const REF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+        function isValidRef(v) { return typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(v); }
+        (function captureRefFromUrl() {
+            try {
+                const raw = new URLSearchParams(window.location.search).get('ref');
+                if (!isValidRef(raw)) return;
+                const rec = JSON.stringify({ ref: raw, ts: Date.now() });
+                try { localStorage.setItem(REF_STORAGE_KEY, rec); } catch (e) {}
+                try { sessionStorage.setItem(REF_STORAGE_KEY, rec); } catch (e) {}
+            } catch (e) {}
+        })();
+        function getStoredRef() {
+            for (const store of ['localStorage', 'sessionStorage']) {
+                try {
+                    const rec = JSON.parse(window[store].getItem(REF_STORAGE_KEY) || 'null');
+                    if (rec && isValidRef(rec.ref) && Date.now() - rec.ts < REF_TTL_MS) return rec.ref;
+                } catch (e) {}
+            }
+            return null;
+        }
+
+        // Clave de SITIO de Turnstile (es pública, no es secreta). Si está
+        // vacía, el catálogo no usa Turnstile.
+        const TURNSTILE_SITE_KEY = '0x4AAAAAAFkyM37JTv9w0fmg';
+        let turnstileWidgetId = null;
+        let turnstileToken = null;
+        let turnstileTokenPromise = null;
+        let turnstileResolve = null;
+        let turnstileScriptPromise = null;
+
+        function loadTurnstileScript() {
+            if (turnstileScriptPromise) return turnstileScriptPromise;
+            turnstileScriptPromise = new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+                sc.async = true;
+                sc.defer = true;
+                sc.onload = () => resolve();
+                sc.onerror = () => reject(new Error('No cargó Turnstile'));
+                document.head.appendChild(sc);
+            });
+            return turnstileScriptPromise;
+        }
+
+        // Se llama al abrir el formulario de compra: así el token ya está
+        // listo cuando la persona toca "Hacer pedido por WhatsApp" (esa
+        // acción no puede esperar, el celular necesita el toque real).
+        function ensureTurnstileToken() {
+            if (!TURNSTILE_SITE_KEY) return;
+            turnstileToken = null;
+            turnstileTokenPromise = new Promise(res => { turnstileResolve = res; });
+            loadTurnstileScript().then(() => {
+                const opts = {
+                    sitekey: TURNSTILE_SITE_KEY,
+                    appearance: 'interaction-only',
+                    callback: (t) => { turnstileToken = t; if (turnstileResolve) turnstileResolve(t); },
+                    'expired-callback': () => { turnstileToken = null; try { turnstile.reset(turnstileWidgetId); } catch (e) {} },
+                    'error-callback': () => { if (turnstileResolve) turnstileResolve(null); }
+                };
+                if (turnstileWidgetId === null) turnstileWidgetId = turnstile.render('#turnstile-box', opts);
+                else turnstile.reset(turnstileWidgetId);
+            }).catch(() => { if (turnstileResolve) turnstileResolve(null); });
+        }
+
+        function sendOrderToWorker(order) {
+            const body = JSON.stringify({ ...order, turnstileToken: turnstileToken || null });
+            turnstileToken = null; // cada token sirve una sola vez
+            fetch(NOTIFY_WORKER_URL.replace(/\/$/, '') + '/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                body,
+                keepalive: body.length < 60000 // sigue enviándose aunque se abra WhatsApp
+            }).then(r => {
+                if (!r.ok) console.error('El Worker no aceptó el pedido (el pedido igual se envió por WhatsApp):', r.status);
+            }).catch(e => console.error('No se pudo registrar el pedido (el pedido igual se envió por WhatsApp):', e));
+        }
+
         // ============ RECORDATORIO DE CARRITO ABANDONADO (solo en este navegador) ============
         const CART_VISITS_KEY = 'terea_cart_visits_v1';
 
@@ -2134,6 +2231,7 @@
         }
 
         let reservedOrderNumber = null;
+        let orderNumberReservationPromise = null;
 
         async function reserveOrderNumber() {
             try {
@@ -2168,10 +2266,12 @@
         }
 
         function goToCheckoutForm() {
+            applyEmailFieldConfig();
             document.getElementById('cart-drawer').classList.add('hidden');
             document.getElementById('checkout-drawer').classList.remove('hidden');
             reservedOrderNumber = null;
-            reserveOrderNumber();
+            orderNumberReservationPromise = reserveOrderNumber();
+            ensureTurnstileToken();
             const cartTotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
             trackPixelEvent('InitiateCheckout', { value: cartTotal, currency: 'USD', num_items: cart.reduce((sum, i) => sum + i.qty, 0) });
         }
@@ -2228,13 +2328,35 @@
             return { totalVES, rateLabel };
         }
 
+        // Campo Correo: se puede ocultar, volver opcional o cambiar su texto desde el panel (Configuración).
+        function getEmailFieldConfig() {
+            const c = (storeConfig && storeConfig.emailField) || {};
+            const enabled = c.enabled !== false;
+            return { enabled, required: enabled && c.required !== false, label: c.label || 'Correo', placeholder: c.placeholder || 'tucorreo@ejemplo.com' };
+        }
+        function applyEmailFieldConfig() {
+            const c = getEmailFieldConfig();
+            const wrap = document.getElementById('client-email-wrap');
+            if (!wrap) return;
+            wrap.style.display = c.enabled ? '' : 'none';
+            document.getElementById('client-email-label').textContent = c.label;
+            document.getElementById('client-email-star').style.display = c.required ? '' : 'none';
+            document.getElementById('client-email').placeholder = c.placeholder;
+        }
+
         function handleWhatsAppClick() {
             const name = document.getElementById('client-name').value.trim();
             const phone = document.getElementById('client-phone').value.trim();
             const address = document.getElementById('client-address').value.trim();
+            const email = (document.getElementById('client-email')?.value || '').trim();
 
-            if(!name || !phone || !address) {
-                showToast("Por favor completa Nombre, Celular y Dirección");
+            const emailCfg = getEmailFieldConfig();
+            if(!name || !phone || !address || (emailCfg.required && !email)) {
+                showToast(emailCfg.required ? `Por favor completa Nombre, Celular, ${emailCfg.label} y Dirección` : "Por favor completa Nombre, Celular y Dirección");
+                return;
+            }
+            if(emailCfg.enabled && email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+                showToast("Revisa tu correo: parece que no está bien escrito");
                 return;
             }
 
@@ -2369,11 +2491,30 @@
             document.body.removeChild(link);
         }
 
-        function executeWhatsAppOrder() {
+        async function executeWhatsAppOrder() {
+            // Si la reserva del número de pedido (que arrancó apenas se abrió
+            // el formulario) ya terminó, esto no espera nada. Si por una
+            // conexión lenta todavía sigue en curso, le da hasta 1.5s más
+            // antes de seguir — así el número de pedido y el link de
+            // seguimiento tienen una oportunidad real de estar listos, sin
+            // demorar demasiado el abrir WhatsApp (que necesita pasar cerca
+            // del toque real del cliente para que el celular lo reconozca
+            // como un link, no como una ventana emergente).
+            const pendingStartup = [];
+            if (!reservedOrderNumber && orderNumberReservationPromise) pendingStartup.push(orderNumberReservationPromise);
+            if (TURNSTILE_SITE_KEY && !turnstileToken && turnstileTokenPromise) pendingStartup.push(turnstileTokenPromise);
+            if (pendingStartup.length > 0) {
+                await Promise.race([
+                    Promise.all(pendingStartup),
+                    new Promise(resolve => setTimeout(resolve, 1500))
+                ]);
+            }
+
             const name = document.getElementById('client-name').value.trim();
             const phone = document.getElementById('client-phone').value.trim();
             const address = document.getElementById('client-address').value.trim();
             const notes = document.getElementById('client-notes').value.trim();
+            const email = getEmailFieldConfig().enabled ? (document.getElementById('client-email')?.value || '').trim() : '';
 
             const msgSettings = (storeConfig.messageSettings && storeConfig.messageSettings.web) || {};
             const showOrderNumberInMsg = msgSettings.showOrderNumber !== false;
@@ -2386,6 +2527,7 @@
             if (msgSettings.greeting) text += `${msgSettings.greeting}\n\n`;
             text += `👤 *Cliente:* ${name}\n`;
             text += `📱 *Celular:* ${phone}\n`;
+            if(email) text += `📧 *Correo:* ${email}\n`;
             text += `📍 *Dirección:* ${address}\n`;
             if(notes) text += `💬 *Notas:* ${notes}\n`;
             text += `🚚 *Método de envío:* ${selectedShipping}\n`;
@@ -2486,7 +2628,7 @@
                 const orderCurrency = currencies.size === 1 ? [...currencies][0] : 'MIXED';
                 trackPixelEvent('Purchase', { value: Number(total.toFixed(2)), currency: orderCurrency === 'MIXED' ? 'USD' : orderCurrency, content_ids: structuredItems.map(i => i.productId), num_items: structuredItems.reduce((sum, i) => sum + i.qty, 0) });
 
-                fb.addDoc(fb.collection(fb.db, 'pedidos_web'), {
+                sendOrderToWorker({
                     orderNumber: reservedOrderNumber || null,
                     discountCode: appliedDiscountCode ? appliedDiscountCode.code : null,
                     paymentReference: paymentReference || null,
@@ -2494,6 +2636,8 @@
                     appliedBoosterIds: appliedCartBoosters.map(b => b.id),
                     clientName: name,
                     clientPhone: phone,
+                    clientEmail: email || null,
+                    ref: getStoredRef(),
                     clientAddress: address,
                     notes: notes || '',
                     shipping: selectedShipping,
@@ -2502,9 +2646,7 @@
                     items: structuredItems,
                     currency: orderCurrency,
                     total: Number(total.toFixed(2)),
-                    status: 'preliminar',
-                    createdAt: fb.serverTimestamp(),
-                }).catch(e => console.error('No se pudo registrar el pedido en la base de datos:', e));
+                });
 
                 if (trackingCode) {
                     const vesIsAccurate = allHaveVES && totalVES > 0 && discountAmount === 0 && boosterDiscountAmountFinal === 0;
