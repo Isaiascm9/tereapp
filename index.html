@@ -450,6 +450,36 @@
         // Lee las mismas colecciones que edita el panel de administración
         // (catalogo_productos, catalogo_categorias, catalogo_impulsadores,
         // catalogo_config). Lectura pública, sin necesidad de iniciar sesión.
+        const isStorePreview = window.parent !== window && new URLSearchParams(location.search).get('vista') === 'panel';
+
+        function loadStorePreview() {
+            return new Promise((resolve, reject) => {
+                function receive(event) {
+                    if (event.source !== window.parent || event.origin !== location.origin ||
+                        event.data?.type !== 'terea-preview-data') return;
+                    clearTimeout(timeout);
+                    window.removeEventListener('message', receive);
+                    resolve(event.data.data);
+                }
+                const timeout = setTimeout(() => {
+                    window.removeEventListener('message', receive);
+                    reject(new Error('Sin datos de la vista previa'));
+                }, 10000);
+                window.addEventListener('message', receive);
+                window.parent.postMessage({ type:'terea-preview-ready' }, location.origin);
+            });
+        }
+
+        if (isStorePreview) {
+            document.addEventListener('click', event => {
+                const link = event.target.closest('a[href]');
+                if (link) {
+                    event.preventDefault();
+                    showToast('Los enlaces están desactivados en la vista previa');
+                }
+            });
+        }
+
         async function loadSharedData() {
             const fb = window.__terea_fb;
             try {
@@ -629,9 +659,9 @@
                 <div class="store-banner w-full p-5 text-white flex items-center justify-between relative overflow-hidden h-40 sm:h-48" style="width:${100 / banners.length}%">
                     <img class="banner-background-image" alt="" hidden onload="this.hidden = false" onerror="this.hidden = true">
                     <div class="space-y-1 z-10 pr-2">
-                        ${b.tag ? `<span class="bg-satin-700 text-white text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-md tracking-wider">${escapeAttr(b.tag || '')}</span>` : ''}
-                        <h2 class="text-lg sm:text-xl font-bold leading-tight">${escapeAttr(b.title || '')}</h2>
-                        <p class="text-xs text-satin-100 max-w-[180px] sm:max-w-xs">${escapeAttr(b.subtitle || '')}</p>
+                        ${b.tag ? `<span data-banner-tag class="bg-satin-700 text-white text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-md tracking-wider"></span>` : ''}
+                        <h2 data-banner-title class="text-lg sm:text-xl font-bold leading-tight"></h2>
+                        <p data-banner-subtitle class="text-xs text-satin-100 max-w-[180px] sm:max-w-xs"></p>
                     </div>
                     <div class="shrink-0 w-20 h-20 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-xs">
                         <i data-lucide="sparkles" class="w-10 h-10 text-arena"></i>
@@ -639,7 +669,14 @@
                     <div class="absolute -right-6 -bottom-6 w-32 h-32 bg-white/5 rounded-full blur-xl pointer-events-none"></div>
                 </div>
             `).join('');
-            banners.forEach((banner, index) => applyBannerBackground(slider.children[index], banner));
+            banners.forEach((banner, index) => {
+                const slide = slider.children[index];
+                for (const field of ['tag', 'title', 'subtitle']) {
+                    const element = slide.querySelector(`[data-banner-${field}]`);
+                    if (element) element.textContent = banner[field] || '';
+                }
+                applyBannerBackground(slide, banner);
+            });
 
             dots.innerHTML = banners.map((b, i) =>
                 `<button onclick="goToSlide(${i})" id="dot-${i}" class="w-2 h-2 rounded-full ${i === 0 ? 'bg-white' : 'bg-white/40'} transition-all"></button>`
@@ -688,14 +725,6 @@
             }, { passive: true });
         }
 
-        if ((storeConfig.banners || []).length > 1) {
-            setInterval(() => {
-                const banners = storeConfig.banners;
-                currentSlide = (currentSlide + 1) % banners.length;
-                goToSlide(currentSlide);
-            }, 5000);
-        }
-
         // ============ CATEGORÍAS / FILTROS (desde storeConfig) ============
         function renderCategoryFilters() {
             const container = document.getElementById('category-filters');
@@ -710,7 +739,6 @@
         }
 
         // ============ WHATSAPP Y FOOTER (desde storeConfig) ============
-        document.getElementById('footer-message').textContent = storeConfig.footerMessage || 'Diseñado con amor para tu cabello 💖';
 
         // ============ MÉTODOS DE ENVÍO / PAGO (desde storeConfig) ============
         // Íconos reales de Google Material Icons (no dibujados a mano) —
@@ -962,7 +990,15 @@
             safeCreateIcons();
             document.getElementById('product-grid').innerHTML = `<div class="col-span-2 text-center py-10 text-xs text-slate-400">Cargando catálogo...</div>`;
 
-            const shared = await loadSharedData();
+            let shared;
+            try {
+                shared = isStorePreview ? await loadStorePreview() : await loadSharedData();
+            } catch (error) {
+                if (isStorePreview) window.parent.postMessage({ type:'terea-preview-error' }, location.origin);
+                console.error(error);
+                hideLoadingSplash();
+                return;
+            }
             categories = shared.categories;
             // El catálogo nunca muestra productos pausados desde el panel.
             products = shared.products
@@ -989,7 +1025,7 @@
             boosters = shared.boosters || [];
             discountCodes = shared.discountCodesData || [];
             storeConfig = shared.storeConfig;
-            initMetaPixel();
+            if (!isStorePreview) initMetaPixel();
             applyFaviconFromConfig();
             if (Array.isArray(storeConfig.loadingPhrases)) {
                 startLoadingPhrases(storeConfig.loadingPhrases.length > 0 ? storeConfig.loadingPhrases : null);
@@ -1025,12 +1061,18 @@
                 console.warn('No se pudo calcular el bolívares en vivo, se usa el guardado como respaldo:', e);
             }
 
-            loadCartFromStorage();
-            loadWishlistFromStorage();
-            trackAbandonedCartVisitAndMaybeShowReminder();
+            if (!isStorePreview) {
+                loadCartFromStorage();
+                loadWishlistFromStorage();
+                trackAbandonedCartVisitAndMaybeShowReminder();
+            }
 
             renderBanners();
             setupSliderSwipe();
+            if (storeConfig.banners?.length > 1) {
+                setInterval(() => goToSlide((currentSlide + 1) % storeConfig.banners.length), 5000);
+            }
+            document.getElementById('footer-message').textContent = storeConfig.footerMessage || 'Diseñado con amor para tu cabello 💖';
             renderCategoryFilters();
             renderShippingMethods();
             renderPaymentMethods();
@@ -1040,6 +1082,7 @@
             updateCartUI();
             applyFloatingWhatsappVisibility();
             hideLoadingSplash();
+            if (isStorePreview) window.parent.postMessage({ type:'terea-preview-rendered' }, location.origin);
 
             // Si llegaron con un link a un producto específico (compartido
             // por WhatsApp, etc.), lo abrimos directo, sin que tengan que
@@ -1526,6 +1569,7 @@
 
         function shareProduct(event) {
             event.stopPropagation();
+            if (isStorePreview) return showToast('Compartir no está disponible en la vista previa');
             if (!selectedProductModal) return;
             const url = new URL(window.location);
             url.searchParams.set('p', selectedProductModal.id);
@@ -1844,6 +1888,7 @@
         const CART_STORAGE_KEY = 'terea_cart_v1';
 
         function saveCartToStorage() {
+            if (isStorePreview) return;
             try {
                 localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
             } catch (e) {
@@ -1882,6 +1927,7 @@
         }
 
         function saveWishlistToStorage() {
+            if (isStorePreview) return;
             try {
                 localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlist));
             } catch (e) {
@@ -2008,6 +2054,7 @@
         const REF_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         function isValidRef(v) { return typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(v); }
         (function captureRefFromUrl() {
+            if (isStorePreview) return;
             try {
                 const raw = new URLSearchParams(window.location.search).get('ref');
                 if (!isValidRef(raw)) return;
@@ -2355,8 +2402,10 @@
             document.getElementById('cart-drawer').classList.add('hidden');
             document.getElementById('checkout-drawer').classList.remove('hidden');
             reservedOrderNumber = null;
-            orderNumberReservationPromise = reserveOrderNumber();
-            ensureTurnstileToken();
+            if (!isStorePreview) {
+                orderNumberReservationPromise = reserveOrderNumber();
+                ensureTurnstileToken();
+            }
             const cartTotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
             trackPixelEvent('InitiateCheckout', { value: cartTotal, currency: 'USD', num_items: cart.reduce((sum, i) => sum + i.qty, 0) });
         }
@@ -2577,6 +2626,7 @@
         }
 
         async function executeWhatsAppOrder() {
+            if (isStorePreview) return showToast('Vista previa. El pedido no se enviará.');
             // Si la reserva del número de pedido (que arrancó apenas se abrió
             // el formulario) ya terminó, esto no espera nada. Si por una
             // conexión lenta todavía sigue en curso, le da hasta 1.5s más
